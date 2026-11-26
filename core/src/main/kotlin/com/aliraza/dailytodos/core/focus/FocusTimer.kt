@@ -69,8 +69,9 @@ object FocusRounds {
     /** Shorter partial focus is not worth a line in the stats. */
     val MIN_SESSION: Duration = Duration.ofMinutes(1)
 
-    fun start(taskId: String, settings: Settings, now: Instant): FocusTimer {
-        val length = minutes(settings.focusMinutes)
+    /** Starts a focus round of [minutes], the set focus length unless the screen cut it to a plan. */
+    fun start(taskId: String, settings: Settings, now: Instant, minutes: Int = settings.focusMinutes): FocusTimer {
+        val length = minutes(minutes)
         return FocusTimer(FocusPhase.FOCUS, taskId, endsAt = now.plus(length), roundLength = length)
     }
 

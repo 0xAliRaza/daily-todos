@@ -11,6 +11,7 @@ import com.aliraza.dailytodos.core.focus.FocusRange
 import com.aliraza.dailytodos.core.focus.FocusStats
 import com.aliraza.dailytodos.core.focus.FocusTimer
 import com.aliraza.dailytodos.core.model.NewTask
+import com.aliraza.dailytodos.core.model.PlanProgress
 import com.aliraza.dailytodos.core.model.Settings
 import com.aliraza.dailytodos.core.model.Task
 import com.aliraza.dailytodos.core.model.TimerSignal
@@ -134,7 +135,12 @@ class FocusViewModel(
 
     fun focused(taskId: String): Flow<TaskFocusTotal> = timers.observeTaskFocus(taskId)
 
-    fun start(taskId: String) = launch { timers.start(taskId) }
+    /** How far focus on the task has come towards its planned length; null with no plan. */
+    fun plan(taskId: String): Flow<PlanProgress?> =
+        tasks.observeTask(taskId).flatMapLatest { task -> task?.let(timers::observePlan) ?: flowOf(null) }
+
+    /** Starts a round of [minutes] on [taskId]. */
+    fun start(taskId: String, minutes: Int) = launch { timers.start(taskId, minutes) }
 
     fun startBreak() = launch { timers.startBreak() }
 

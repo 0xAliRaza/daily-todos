@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,10 +38,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aliraza.dailytodos.R
+import com.aliraza.dailytodos.ui.focus.focusDuration
 import com.aliraza.dailytodos.ui.theme.body
 import com.aliraza.dailytodos.ui.theme.meta
 import com.aliraza.dailytodos.ui.theme.sheetTitle
 import com.aliraza.dailytodos.ui.theme.tokens
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
@@ -119,7 +123,7 @@ internal fun DueDateContent(
             }
         }
         QuickRow(AppIcons.NoDate, stringResource(R.string.task_no_date), stringResource(R.string.date_clears)) {
-            apply(DueChoice(null, null))
+            apply(draft.copy(date = null, time = null))
         }
         Box(
             Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 10.dp).fillMaxWidth()
@@ -132,6 +136,7 @@ internal fun DueDateContent(
                 onPick = { draft = draft.withTime(it, today) },
                 onClear = { draft = draft.withTime(null, today) },
             )
+            DurationLine(draft.duration) { draft = draft.copy(duration = it) }
         } else {
             Spacer(Modifier.height(16.dp))
         }
@@ -237,6 +242,42 @@ private fun TimeLine(time: LocalTime?, onPick: (LocalTime) -> Unit, onClear: () 
     }
     if (open) {
         TimeDialog(time ?: LocalTime.of(DEFAULT_PICK_HOUR, 0), onDismiss = { open = false }, onPick = onPick)
+    }
+}
+
+/** "Duration" with the planned length as a chip (tap for the lengths, × to clear), or "Add duration". */
+@Composable
+private fun DurationLine(duration: Duration?, onPick: (Duration?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val tokens = MaterialTheme.tokens
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 20.dp, end = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(AppIcons.Hourglass, null, tint = tokens.ink2, modifier = Modifier.size(18.dp))
+        Text(
+            stringResource(R.string.date_duration),
+            style = MaterialTheme.typography.body,
+            modifier = Modifier.weight(1f),
+        )
+        Box {
+            AppChip(
+                label = duration?.let { focusDuration(it) } ?: stringResource(R.string.date_add_duration),
+                onClick = { open = true },
+                set = duration != null,
+                onClear = { onPick(null) }.takeIf { duration != null },
+                clearLabel = stringResource(R.string.date_clear_duration),
+            )
+            DropdownMenu(open, onDismissRequest = { open = false }) {
+                DURATION_PRESETS.forEach { length ->
+                    DropdownMenuItem(text = { Text(focusDuration(length)) }, onClick = {
+                        onPick(length)
+                        open = false
+                    })
+                }
+            }
+        }
     }
 }
 

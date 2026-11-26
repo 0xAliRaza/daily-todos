@@ -3,6 +3,7 @@ package com.aliraza.dailytodos.core.parse
 import com.aliraza.dailytodos.core.model.Priority
 import com.aliraza.dailytodos.core.model.Repeat
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -34,6 +35,7 @@ internal data class Candidate(
     /** [listName] names a list to create, as no existing one matched the tag. */
     val newList: Boolean = false,
     val repeat: RepeatValue? = null,
+    val duration: Duration? = null,
     /** Its [time] is only a day part's usual one, so a clock time typed before it takes its place. */
     val timeYields: Boolean = false,
 )

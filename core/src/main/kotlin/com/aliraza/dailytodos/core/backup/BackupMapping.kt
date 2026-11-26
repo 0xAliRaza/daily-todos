@@ -11,6 +11,7 @@ import com.aliraza.dailytodos.core.model.Repeat
 import com.aliraza.dailytodos.core.model.Settings
 import com.aliraza.dailytodos.core.model.Subtask
 import com.aliraza.dailytodos.core.model.Task
+import com.aliraza.dailytodos.core.model.TaskDuration
 import com.aliraza.dailytodos.core.model.TaskList
 import com.aliraza.dailytodos.core.model.ThemeMode
 import com.aliraza.dailytodos.core.model.TimerSignal
@@ -58,6 +59,7 @@ internal object ToFile {
         dueDate = t.dueDate?.toString(),
         dueTime = t.dueTime?.format(hourMinute),
         repeat = t.repeat?.encode(),
+        durationMinutes = t.duration?.toMinutes()?.toInt(),
         position = t.position,
         snoozedUntil = t.snoozedUntil?.toString(),
         notifiedFor = t.notifiedFor?.toString(),
@@ -118,6 +120,7 @@ internal object FromFile {
             dueDate = t.dueDate?.let { date(it, "$field.dueDate") },
             dueTime = t.dueTime?.let { time(it, "$field.dueTime") },
             repeat = t.repeat?.let { Repeat.decode(it) ?: throw InvalidBackup("$field.repeat") },
+            duration = t.durationMinutes?.let { duration(it, "$field.durationMinutes") },
             position = t.position,
             snoozedUntil = t.snoozedUntil?.let { instant(it, "$field.snoozedUntil") },
             notifiedFor = t.notifiedFor?.let { instant(it, "$field.notifiedFor") },
@@ -159,6 +162,9 @@ internal object FromFile {
     private fun time(text: String, field: String): LocalTime = parse(field) { LocalTime.parse(text, hourMinute) }
 
     private fun instant(text: String, field: String): Instant = parse(field) { Instant.parse(text) }
+
+    private fun duration(minutes: Int, field: String): Duration =
+        Duration.ofMinutes(minutes.toLong()).takeIf(TaskDuration::isValid) ?: throw InvalidBackup(field)
 
     private inline fun <reified E : Enum<E>> enumOf(name: String, field: String): E =
         enumValues<E>().firstOrNull { it.name == name } ?: throw InvalidBackup(field)

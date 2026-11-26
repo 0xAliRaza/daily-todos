@@ -46,6 +46,8 @@ data class TaskEntity(
     @ColumnInfo(name = "updated_at") val updatedAt: Instant,
     /** The repeat in its storage form ([com.aliraza.dailytodos.core.model.Repeat.encode]); null repeats never. */
     val repeat: String?,
+    /** The planned length in whole minutes; null when none is planned. */
+    @ColumnInfo(name = "duration_min") val durationMinutes: Int? = null,
 )
 
 @Entity(

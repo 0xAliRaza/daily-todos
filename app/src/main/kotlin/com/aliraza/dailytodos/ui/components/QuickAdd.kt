@@ -82,6 +82,7 @@ import com.aliraza.dailytodos.core.parse.ParseResult
 import com.aliraza.dailytodos.core.parse.Span
 import com.aliraza.dailytodos.core.parse.SpanKind
 import com.aliraza.dailytodos.ui.theme.tokens
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.Locale
@@ -107,6 +108,7 @@ data class AddPicks(
     val repeat: Repeat? = null,
     val priority: Priority = Priority.NONE,
     val listName: String? = null,
+    val duration: Duration? = null,
 )
 
 /**
@@ -124,6 +126,7 @@ fun ParseResult.withPicks(picks: AddPicks, today: LocalDate): ParseResult {
         priority = priority.takeIf { it != Priority.NONE } ?: picks.priority,
         listName = listName ?: picks.listName,
         newList = newList && listName != null,
+        duration = duration ?: picks.duration,
     )
 }
 
@@ -242,6 +245,9 @@ class QuickAddState {
     /** "No date": takes the typed date and time [words] out and empties the Date chip, so it's undated. */
     fun noDate(words: List<IntRange>) = pick(picks.copy(date = null, time = null), words)
 
+    /** Takes the typed length [words] out and drops the picked one, so no length is planned. */
+    fun noDuration(words: List<IntRange>) = pick(picks.copy(duration = null), words)
+
     /** Ends a pick and starts the next line afresh, its chips back on the screen's pre-sets. */
     fun clear() {
         picks = presets
@@ -281,8 +287,8 @@ fun due(parsed: ParseResult, all: ParseResult, excluded: Set<IntRange>): Due? {
 
 /**
  * What the Date chip says about the date the task will get, typed or picked: "Today", "Tomorrow, 4:00 PM",
- * "Friday", "28 Dec", the day as the rest of the app names it. Null with no date; the chip then just
- * offers one.
+ * "Friday", "28 Dec", the day as the rest of the app names it, then the planned length ("Today · 1 h").
+ * Null with neither; the chip then just offers one.
  */
 internal fun dateChipLabel(
     date: LocalDate?,
@@ -291,9 +297,14 @@ internal fun dateChipLabel(
     clock: ClockFormat,
     resources: Resources,
     locale: Locale,
-): String? = date?.let { day ->
-    val at = time?.let { formatTime(it, clock, locale) }
-    listOfNotNull(dayLabel(day, today, resources, locale), at).joinToString(", ")
+    duration: Duration? = null,
+): String? {
+    val day = date?.let {
+        val at = time?.let { formatTime(it, clock, locale) }
+        listOfNotNull(dayLabel(it, today, resources, locale), at).joinToString(", ")
+    }
+    val length = duration?.let { durationText(it, resources) }
+    return listOfNotNull(day, length).joinToString(" · ").ifEmpty { null }
 }
 
 /**
@@ -457,7 +468,16 @@ private fun AddOptionsRow(
             .padding(start = 20.dp, end = 20.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        DateChip(resolved, today, onOpen = { open(AddMenu.DATE) }, onClear = { state.noDate(due?.words.orEmpty()) })
+        DateChip(resolved, today, onOpen = { open(AddMenu.DATE) }) {
+            // The × clears the date first; on a chip showing only a length, it clears that.
+            if (resolved.date != null) {
+                state.noDate(
+                    due?.words.orEmpty(),
+                )
+            } else {
+                state.noDuration(spans(SpanKind.DURATION))
+            }
+        }
         Box {
             val repeat = resolved.repeat
             AppChip(
@@ -511,10 +531,13 @@ private fun AddOptionsRow(
     if (menu == AddMenu.DATE) {
         DueDateSheet(
             title = stringResource(R.string.due_date_title),
-            current = DueChoice(resolved.date, resolved.time),
+            current = DueChoice(resolved.date, resolved.time, resolved.duration),
             today = today,
             onPick = { choice ->
-                state.pick(state.picks.copy(date = choice.date, time = choice.time), spans(*WHEN_KINDS.toTypedArray()))
+                state.pick(
+                    state.picks.copy(date = choice.date, time = choice.time, duration = choice.duration),
+                    spans(*WHEN_KINDS.toTypedArray(), SpanKind.DURATION),
+                )
             },
             onDismiss = close,
         )
@@ -532,6 +555,7 @@ private fun DateChip(resolved: ParseResult, today: LocalDate, onOpen: () -> Unit
         LocalClockFormat.current,
         LocalResources.current,
         locale,
+        resolved.duration,
     )
     AppChip(
         label = label ?: stringResource(R.string.add_option_date),

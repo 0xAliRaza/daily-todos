@@ -4,17 +4,24 @@ import com.aliraza.dailytodos.core.focus.FocusPhase
 import com.aliraza.dailytodos.core.focus.FocusRounds
 import com.aliraza.dailytodos.core.focus.FocusSession
 import com.aliraza.dailytodos.core.focus.FocusTimer
+import com.aliraza.dailytodos.core.model.PlanProgress
 import com.aliraza.dailytodos.core.model.Settings
+import com.aliraza.dailytodos.core.model.Task
 import com.aliraza.dailytodos.data.db.FocusSessionDao
+import com.aliraza.dailytodos.data.db.TaskDao
 import com.aliraza.dailytodos.data.db.TimerDao
 import com.aliraza.dailytodos.data.db.TimerStateEntity
 import com.aliraza.dailytodos.data.db.toDomain
 import com.aliraza.dailytodos.data.db.toEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 
 /** A task's focus so far. */
 data class TaskFocusTotal(val focused: Duration, val sessions: Int) {
@@ -30,6 +37,7 @@ data class TaskFocusTotal(val focused: Duration, val sessions: Int) {
 class TimerRepository(
     private val dao: TimerDao,
     private val sessions: FocusSessionDao,
+    private val tasks: TaskDao,
     private val settings: SettingsRepository,
     private val clock: Clock,
     private val onScheduleChanged: suspend () -> Unit,
@@ -40,10 +48,16 @@ class TimerRepository(
 
     suspend fun save(timer: FocusTimer) = dao.upsert(timer.toEntity())
 
-    /** Starts focus on [taskId]. Focus running on another task ends first and keeps its time. */
-    suspend fun start(taskId: String) = change { timer, s, now ->
-        recordSpent(timer, now)
-        FocusRounds.start(taskId, s, now)
+    /**
+     * Starts focus on [taskId], for [minutes] or else the set length cut to what is left of the task's
+     * plan. Focus running on another task ends first and keeps its time.
+     */
+    suspend fun start(taskId: String, minutes: Int? = null) {
+        val length = minutes ?: planFor(taskId)?.roundMinutes(settings.current().focusMinutes)
+        change { timer, s, now ->
+            recordSpent(timer, now)
+            FocusRounds.start(taskId, s, now, length ?: s.focusMinutes)
+        }
     }
 
     suspend fun startBreak() = change { timer, s, now -> FocusRounds.startBreak(timer, s, now) }
@@ -71,8 +85,26 @@ class TimerRepository(
         if (timer.phase == FocusPhase.FOCUS) record(timer.taskId, FocusRounds.focused(timer, now), now)
     }
 
-    fun observeTaskFocus(taskId: String): Flow<TaskFocusTotal> =
-        sessions.observeForTask(taskId).map { TaskFocusTotal(Duration.ofMillis(it.focusedMs), it.sessions) }
+    fun observeTaskFocus(taskId: String): Flow<TaskFocusTotal> = focusSince(taskId, Instant.EPOCH)
+
+    /** How far focus on [task] has come towards its planned length; null with no plan. */
+    fun observePlan(task: Task): Flow<PlanProgress?> {
+        if (task.duration == null) return flowOf(null)
+        return combine(focusSince(task.id, Instant.EPOCH), focusSince(task.id, startOfToday())) { all, today ->
+            PlanProgress.of(task, all.focused, today.focused)
+        }
+    }
+
+    /** [observePlan] as it stands now, for the scheduler and the notification actions. */
+    suspend fun planFor(taskId: String): PlanProgress? {
+        val task = tasks.get(taskId)?.toDomain() ?: return null
+        return observePlan(task).first()
+    }
+
+    private fun focusSince(taskId: String, from: Instant): Flow<TaskFocusTotal> =
+        sessions.observeForTask(taskId, from).map { TaskFocusTotal(Duration.ofMillis(it.focusedMs), it.sessions) }
+
+    private fun startOfToday(): Instant = LocalDate.now(clock).atStartOfDay(clock.zone).toInstant()
 
     fun observeSessions(): Flow<List<FocusSession>> = sessions.observeAll().map { rows -> rows.map { it.toDomain() } }
 

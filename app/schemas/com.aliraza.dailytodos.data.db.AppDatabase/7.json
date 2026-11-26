@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 7,
-    "identityHash": "67603dc0c56375d683690911c336148b",
+    "identityHash": "9449e6b845e6d69099250ded6fded6da",
     "entities": [
       {
         "tableName": "lists",
@@ -47,7 +47,7 @@
       },
       {
         "tableName": "tasks",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `list_id` TEXT NOT NULL, `title` TEXT NOT NULL, `notes` TEXT NOT NULL, `priority` INTEGER NOT NULL, `due_date` TEXT, `due_time` TEXT, `position` INTEGER NOT NULL, `snoozed_until` INTEGER, `notified_for` INTEGER, `completed_at` INTEGER, `deleted_at` INTEGER, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `repeat` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`list_id`) REFERENCES `lists`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `list_id` TEXT NOT NULL, `title` TEXT NOT NULL, `notes` TEXT NOT NULL, `priority` INTEGER NOT NULL, `due_date` TEXT, `due_time` TEXT, `position` INTEGER NOT NULL, `snoozed_until` INTEGER, `notified_for` INTEGER, `completed_at` INTEGER, `deleted_at` INTEGER, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `repeat` TEXT, `duration_min` INTEGER, PRIMARY KEY(`id`), FOREIGN KEY(`list_id`) REFERENCES `lists`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
         "fields": [
           {
             "fieldPath": "id",
@@ -131,6 +131,11 @@
             "fieldPath": "repeat",
             "columnName": "repeat",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "durationMinutes",
+            "columnName": "duration_min",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -552,7 +557,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '67603dc0c56375d683690911c336148b')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9449e6b845e6d69099250ded6fded6da')"
     ]
   }
 }

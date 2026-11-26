@@ -38,7 +38,7 @@ class DateChipTest {
         due(parse(text, excluded), parse(text), excluded)
 
     private fun label(text: String, excluded: Set<IntRange> = emptySet(), clock: ClockFormat = ClockFormat.H12) =
-        parse(text, excluded).let { dateChipLabel(it.date, it.time, today, clock, resources, Locale.US) }
+        parse(text, excluded).let { dateChipLabel(it.date, it.time, today, clock, resources, Locale.US, it.duration) }
 
     @Test
     fun aTypedDateAndTimeShowAsTheyWereRead() {
@@ -60,6 +60,17 @@ class DateChipTest {
     @Test
     fun theClockFormatIsFollowed() {
         assertEquals("Friday, 20:00", label("Book flights friday 8pm", clock = ClockFormat.H24))
+    }
+
+    @Test
+    fun aPlannedLengthFollowsTheDay() {
+        assertEquals("Tomorrow, 4:00 PM · 1 h 30 min", label("Write report tomorrow 4pm for 1h30"))
+        assertEquals("Friday · 2 h", label("Write report friday for 2 hours"))
+    }
+
+    @Test
+    fun aLengthAloneStillShowsOnTheChip() {
+        assertEquals("20 min", label("Read for 20 min"))
     }
 
     @Test

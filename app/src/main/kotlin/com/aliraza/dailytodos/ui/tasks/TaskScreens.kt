@@ -160,6 +160,7 @@ class RowContext(
             passedFor = task.dueTime?.takeIf { tone == DateTone.PASSED }
                 ?.let { Duration.between(it, now.toLocalTime()) },
             repeat = task.repeat,
+            duration = task.duration,
         )
     }
 }

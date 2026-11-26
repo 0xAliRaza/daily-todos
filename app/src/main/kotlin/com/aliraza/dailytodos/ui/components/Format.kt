@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.LocalResources
 import com.aliraza.dailytodos.R
 import com.aliraza.dailytodos.core.model.ClockFormat
 import com.aliraza.dailytodos.core.model.Task
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -17,6 +18,19 @@ import java.util.Locale
 import kotlin.math.abs
 
 private const val WEEK_DAYS = 7L
+private const val MINUTES_PER_HOUR = 60L
+
+/** A length to read: "25 min", "2 h", "1 h 20 min". */
+fun durationText(duration: Duration, resources: Resources): String {
+    val minutes = duration.toMinutes()
+    val hours = minutes / MINUTES_PER_HOUR
+    val rest = minutes % MINUTES_PER_HOUR
+    return when {
+        hours == 0L -> resources.getString(R.string.focus_minutes, rest.toInt())
+        rest == 0L -> resources.getString(R.string.duration_hours, hours.toInt())
+        else -> resources.getString(R.string.duration_hours_minutes, hours.toInt(), rest.toInt())
+    }
+}
 
 /** "Today", "Tomorrow", "Yesterday", a weekday within the coming week, else "Mon, 23 Nov". */
 @Composable

@@ -164,6 +164,7 @@
     </plurals>
     <string name="task_focus_none">Focus on this task</string>
     <string name="task_focus_total">Focused %1$s · %2$s</string>
+    <string name="task_focus_plan_total">Focused %1$s of %2$s · %3$s</string>
     <string name="channel_timer_end">Timer ends</string>
     <string name="channel_timer_description">When focus or a break ends. The app plays the sound and vibration itself.</string>
     <string name="channel_timer_running">Timer running</string>

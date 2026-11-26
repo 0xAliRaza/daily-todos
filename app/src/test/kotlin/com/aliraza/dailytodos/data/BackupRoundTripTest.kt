@@ -44,7 +44,7 @@ class BackupRoundTripTest {
         val tasks = TaskRepository(db, clock, settings) {}
         val subtasks = SubtaskRepository(db.subtasks())
         val backup = BackupRepository(db, settings, clock) {}
-        val timers = TimerRepository(db.timer(), db.focusSessions(), settings, clock) {}
+        val timers = TimerRepository(db.timer(), db.focusSessions(), db.tasks(), settings, clock) {}
     }
 
     private fun newPhone() = Phone(
@@ -94,6 +94,7 @@ class BackupRoundTripTest {
                 dueDate = LocalDate.of(2026, 11, 18),
                 dueTime = LocalTime.of(8, 0),
                 repeat = Repeat.Weekly(2, setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)),
+                duration = Duration.ofMinutes(45),
             ),
         )
         tasks.completions.complete(listOf(plants.id))
@@ -122,10 +123,10 @@ class BackupRoundTripTest {
         restored.backup.restore((read as BackupReadResult.Accepted).content)
 
         assertEquals(original.backup.snapshot(), restored.backup.snapshot())
-        assertEquals(
-            Repeat.Weekly(2, setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)),
-            restored.backup.snapshot().tasks.single { it.title == "Water the plants" && it.isOpen }.repeat,
-        )
+        val plants = restored.backup.snapshot().tasks.filter { it.title == "Water the plants" }
+        assertEquals(Repeat.Weekly(2, setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)), plants.single { it.isOpen }.repeat)
+        // The length stays with the task and with the done copy it left behind.
+        assertEquals(listOf(Duration.ofMinutes(45), Duration.ofMinutes(45)), plants.map { it.duration })
         assertEquals(export.at, restored.settings.current().lastBackupAt)
         assertEquals(original.settings.current(), restored.settings.current())
         // Focus on the deleted task travels without it and still counts.

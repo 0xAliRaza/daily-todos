@@ -63,6 +63,7 @@ import com.aliraza.dailytodos.R
 import com.aliraza.dailytodos.core.model.Priority
 import com.aliraza.dailytodos.core.model.Repeat
 import com.aliraza.dailytodos.core.model.Task
+import com.aliraza.dailytodos.ui.focus.focusDuration
 import com.aliraza.dailytodos.ui.theme.button
 import com.aliraza.dailytodos.ui.theme.meta
 import com.aliraza.dailytodos.ui.theme.section
@@ -235,6 +236,8 @@ data class RowMeta(
     val passedFor: Duration? = null,
     /** How the task repeats; null for a one-off. */
     val repeat: Repeat? = null,
+    /** How long the task is planned to take; null for no plan. */
+    val duration: Duration? = null,
 )
 
 /** A hairline along the bottom edge, starting under the row text. */
@@ -360,7 +363,8 @@ private fun DrawScope.drawCheck(progress: Float, color: Color) {
 }
 
 /**
- * The meta line: when it is due (or when it was done), its list, its sub-tasks and its focus time,
+ * The meta line: when it is due (or when it was done), how long it is planned to take, how it repeats,
+ * its list, its sub-tasks and its focus time,
  * each with a 14 dp icon, wrapping onto a second line when the row is narrow.
  */
 @Composable
@@ -373,6 +377,7 @@ private fun MetaLine(today: LocalDate, meta: RowMeta, done: Boolean, hasNotes: B
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         whenText?.let { WhenItem(it, meta, done) }
+        meta.duration?.takeIf { !done }?.let { MetaItem(AppIcons.Hourglass, focusDuration(it)) }
         meta.repeat?.takeIf { !done }?.let { MetaItem(AppIcons.Repeat, repeatLabel(it)) }
         meta.subtasks?.let { (ticked, total) -> SubtaskCount(ticked, total, fold) }
         meta.listName?.let { MetaItem(AppIcons.Lists, it) }
@@ -383,7 +388,7 @@ private fun MetaLine(today: LocalDate, meta: RowMeta, done: Boolean, hasNotes: B
 
 /** Whether the meta line has anything besides when the task is due. */
 private fun RowMeta.hasExtras(hasNotes: Boolean): Boolean =
-    listName != null || subtasks != null || focus != null || repeat != null || hasNotes
+    listName != null || subtasks != null || focus != null || repeat != null || duration != null || hasNotes
 
 /** "Done 5:48 PM" for a done task; else "Fri 27 Nov 4:00 PM", with " · 2 h ago" for a time passed today. */
 @Composable

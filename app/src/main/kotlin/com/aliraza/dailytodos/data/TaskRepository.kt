@@ -102,6 +102,7 @@ class TaskRepository(
                 dueDate = draft.dueDate,
                 dueTime = draft.dueTime,
                 repeat = draft.repeat,
+                duration = draft.duration,
                 position = BottomPositions(tasks).take(list.id),
                 createdAt = now,
                 updatedAt = now,

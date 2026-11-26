@@ -79,13 +79,15 @@ object Migrations {
     }
 
     /**
-     * Version 7: repeating tasks and the Inbox. Tasks gain a nullable repeat; the "undated tasks get
+     * Version 7: repeating tasks, planned lengths and the Inbox. Tasks gain a nullable repeat and a
+     * nullable length in minutes; the "undated tasks get
      * tomorrow" switch leaves settings, which SQLite before Android 12 can only do by rebuilding the table;
      * and the default list is renamed from "Daily" to "Inbox", unless the user already gave it a name.
      */
     val V6_TO_V7 = object : Migration(6, 7) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE `tasks` ADD COLUMN `repeat` TEXT")
+            db.execSQL("ALTER TABLE `tasks` ADD COLUMN `duration_min` INTEGER")
             dropUndatedGetsTomorrow(db)
             db.execSQL("UPDATE `lists` SET `name` = 'Inbox' WHERE `is_default` = 1 AND `name` = 'Daily'")
         }

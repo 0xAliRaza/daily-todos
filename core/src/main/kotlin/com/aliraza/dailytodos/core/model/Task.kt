@@ -1,5 +1,6 @@
 package com.aliraza.dailytodos.core.model
 
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -20,6 +21,8 @@ data class Task(
     val dueTime: LocalTime? = null,
     /** How the task repeats; [dueDate] is then its current occurrence. */
     val repeat: Repeat? = null,
+    /** How long it is planned to take, from [TaskDuration.MIN] to [TaskDuration.MAX]; null when not planned. */
+    val duration: Duration? = null,
     val position: Long = 0,
     /**
      * A one-off reminder that replaces the computed one until it has been posted: a snooze, or the task's

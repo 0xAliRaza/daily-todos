@@ -419,7 +419,8 @@ private fun HourLabels(hour: Dp) {
 
 /**
  * One day's timed tasks, each at the start of its half hour. Tasks in the same half hour share the
- * width, and each block is as tall as the gap to the next one allows. Today's column has a line in the
+ * width. A block is as tall as its label needs, as the gap to the next one allows; a task with a planned
+ * length runs for it, up to that gap. Today's column has a line in the
  * accent at the current time.
  */
 @Composable
@@ -440,13 +441,15 @@ private fun DayColumn(day: LocalDate, timed: List<Task>, ctx: RowContext, scale:
         val slots = timed.groupBy { task -> task.dueTime?.let(::halfHour) ?: 0 }
         val starts = slots.keys.sorted()
         starts.forEachIndexed { i, slot ->
-            val room = minOf(hour / 2 * ((starts.getOrNull(i + 1) ?: SLOTS) - slot) - 1.dp, BlockMax)
+            val gap = hour / 2 * ((starts.getOrNull(i + 1) ?: SLOTS) - slot) - 1.dp
+            val room = minOf(gap, BlockMax)
             Row(
                 Modifier.fillMaxWidth().offset(y = hour * (slot / 2f)).padding(horizontal = 1.dp),
                 horizontalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 slots.getValue(slot).forEach { task ->
-                    TimedBlock(task, ctx, room, scale.showTimes, Modifier.weight(1f))
+                    val span = task.duration?.let { minOf(hour * (it.toMinutes() / MINUTES_PER_HOUR) - 1.dp, gap) }
+                    TimedBlock(task, ctx, room, span, scale.showTimes, Modifier.weight(1f))
                 }
             }
         }
@@ -458,10 +461,11 @@ private class GridScale(val hour: Dp, val showTimes: Boolean)
 
 /**
  * A task at its time: its label in whole words when they fit in [room], else cut short on a wide
- * block, else a compact pill that still shows the priority edge and opens the task.
+ * block, else a compact pill that still shows the priority edge and opens the task. With a planned
+ * length the block runs [span] down, its label at the top.
  */
 @Composable
-private fun TimedBlock(task: Task, ctx: RowContext, room: Dp, showTime: Boolean, modifier: Modifier) {
+private fun TimedBlock(task: Task, ctx: RowContext, room: Dp, span: Dp?, showTime: Boolean, modifier: Modifier) {
     BoxWithConstraints(modifier) {
         val time = task.dueTime?.takeIf { showTime }?.let { timeLabel(it).replace(' ', NO_BREAK_SPACE) }
         val text = listOfNotNull(time, task.title).joinToString(" ")
@@ -470,15 +474,15 @@ private fun TimedBlock(task: Task, ctx: RowContext, room: Dp, showTime: Boolean,
         }
         val wrapped = rememberWrap(text, maxWidth, lines)
         when (blockFit(wrapped, lines, roomy = maxWidth >= RoomyWidth)) {
-            BlockFit.WHOLE -> TaskBlock(task, ctx, BlockLine * wrapped.lines.size + BlockPadding) {
+            BlockFit.WHOLE -> TaskBlock(task, ctx, BlockLine * wrapped.lines.size + BlockPadding, span) {
                 BlockText(wrapped.lines.joinToString("\n"), task, ctx, wrapped.lines.size)
             }
 
-            BlockFit.CLIPPED -> TaskBlock(task, ctx, BlockLine * lines + BlockPadding) {
+            BlockFit.CLIPPED -> TaskBlock(task, ctx, BlockLine * lines + BlockPadding, span) {
                 BlockText(text, task, ctx, lines)
             }
 
-            BlockFit.COMPACT -> TaskBlock(task, ctx, CompactHeight, labelled = false) {}
+            BlockFit.COMPACT -> TaskBlock(task, ctx, CompactHeight, span, labelled = false) {}
         }
     }
 }
@@ -498,26 +502,30 @@ private fun rememberWrap(text: String, width: Dp, lines: Int): Wrapped {
 
 /**
  * A task on the grid: a neutral fill with its priority colour down the left edge (ink-3 without one).
- * Tapping opens it. A block without a [labelled] title says the title to a screen reader instead.
+ * Tapping opens it. A block without a [labelled] title says the title to a screen reader instead. The
+ * label takes [height]; a [span] taller than that stretches the block down, the label staying on top.
  */
 @Composable
 private fun TaskBlock(
     task: Task,
     ctx: RowContext,
     height: Dp,
+    span: Dp? = null,
     labelled: Boolean = true,
     label: @Composable () -> Unit,
 ) {
     val tokens = MaterialTheme.tokens
     val edge = priorityColor(task.priority)
     Box(
-        Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(BlockRadius)).background(tokens.fill)
+        Modifier.fillMaxWidth().height(maxOf(height, span ?: height)).clip(RoundedCornerShape(BlockRadius))
+            .background(tokens.fill)
             .drawBehind { drawRect(edge, size = Size(EdgeWidth.toPx(), size.height)) }
             .clickable { ctx.open(task.id) }
             .then(if (labelled) Modifier else Modifier.semantics { contentDescription = task.title })
             .padding(start = BlockStart, end = BlockEnd),
-        contentAlignment = Alignment.CenterStart,
-    ) { label() }
+    ) {
+        Box(Modifier.height(height), contentAlignment = Alignment.CenterStart) { label() }
+    }
 }
 
 /** A block's label: ink, or the overdue red for a task from a day before today. */

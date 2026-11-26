@@ -10,6 +10,7 @@ import com.aliraza.dailytodos.core.model.Repeat
 import com.aliraza.dailytodos.core.model.Settings
 import com.aliraza.dailytodos.core.model.Subtask
 import com.aliraza.dailytodos.core.model.Task
+import com.aliraza.dailytodos.core.model.TaskDuration
 import com.aliraza.dailytodos.core.model.TaskList
 import com.aliraza.dailytodos.core.model.ThemeMode
 import com.aliraza.dailytodos.core.model.TimerSignal
@@ -28,6 +29,8 @@ fun TaskEntity.toDomain() = Task(
     dueTime = dueTime,
     // A stored value this version cannot read repeats never rather than failing the whole row.
     repeat = repeat?.let(Repeat::decode),
+    // Out-of-range values (only possible from a hand-edited database) read as no plan.
+    duration = durationMinutes?.let { Duration.ofMinutes(it.toLong()) }?.takeIf(TaskDuration::isValid),
     position = position,
     snoozedUntil = snoozedUntil,
     notifiedFor = notifiedFor,
@@ -53,6 +56,7 @@ fun Task.toEntity() = TaskEntity(
     createdAt = createdAt,
     updatedAt = updatedAt,
     repeat = repeat?.encode(),
+    durationMinutes = duration?.toMinutes()?.toInt(),
 )
 
 fun ListEntity.toDomain() = TaskList(id = id, name = name, position = position, isDefault = isDefault)

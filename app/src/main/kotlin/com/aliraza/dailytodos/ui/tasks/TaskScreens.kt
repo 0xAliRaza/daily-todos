@@ -67,6 +67,7 @@ import com.aliraza.dailytodos.R
 import com.aliraza.dailytodos.core.model.Subtask
 import com.aliraza.dailytodos.core.model.Task
 import com.aliraza.dailytodos.core.model.TaskList
+import com.aliraza.dailytodos.core.model.isNameTaken
 import com.aliraza.dailytodos.data.SubtaskProgress
 import com.aliraza.dailytodos.ui.AddButtonClearance
 import com.aliraza.dailytodos.ui.components.AppIcons
@@ -158,6 +159,7 @@ class RowContext(
             doneAt = task.completedAt?.atZone(zone)?.takeIf { it.toLocalDate() == today }?.toLocalTime(),
             passedFor = task.dueTime?.takeIf { tone == DateTone.PASSED }
                 ?.let { Duration.between(it, now.toLocalTime()) },
+            repeat = task.repeat,
         )
     }
 }
@@ -398,11 +400,13 @@ internal fun LazyListScope.completedSection(done: List<Task>, ctx: RowContext, l
 fun ListsContent(viewModel: TasksViewModel, padding: PaddingValues, onOpen: (String) -> Unit) {
     val lists by viewModel.lists.collectAsStateWithLifecycle()
     val counts by viewModel.listCounts.collectAsStateWithLifecycle()
+    // The Inbox has its own tab, so it isn't listed here a second time.
+    val own = lists.filterNot { it.isDefault }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
-        items(lists, key = { it.id }) { list ->
+        items(own, key = { it.id }) { list ->
             ListRow(list, counts[list.id] ?: 0, Modifier.animateItem()) { onOpen(list.id) }
         }
-        item(key = "new") { NewListField(viewModel::createList) }
+        item(key = "new") { NewListField({ viewModel.lists.value.isNameTaken(it) }, viewModel::createList) }
     }
 }
 
@@ -418,17 +422,13 @@ private fun ListRow(list: TaskList, open: Int, modifier: Modifier, onClick: () -
             .padding(start = ListTextStart, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(list.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            // The one list that can't be deleted says what it is for, in words rather than a symbol.
-            if (list.isDefault) {
-                Text(
-                    stringResource(R.string.list_default_mark),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-        }
+        Text(
+            list.name,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         if (open > 0) {
             Text(open.toString(), style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
         }
@@ -440,8 +440,30 @@ private fun ListRow(list: TaskList, open: Int, modifier: Modifier, onClick: () -
 private val ListTextStart = 16.dp
 
 @Composable
-private fun NewListField(onCreate: (String) -> Unit) {
+private fun NewListField(isTaken: (String) -> Boolean, onCreate: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
+    val taken = isTaken(name)
+    Column {
+        NewListRow(name, { name = it }) {
+            if (!taken) {
+                onCreate(name)
+                name = ""
+            }
+        }
+        if (taken) {
+            Text(
+                stringResource(R.string.list_name_taken),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.tokens.danger,
+                modifier = Modifier.padding(start = ListTextStart + 34.dp, bottom = 8.dp),
+            )
+        }
+    }
+}
+
+/** The "New list" field itself; Done creates the list. */
+@Composable
+private fun NewListRow(name: String, onChange: (String) -> Unit, onDone: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = ListTextStart, end = 12.dp),
@@ -459,7 +481,7 @@ private fun NewListField(onCreate: (String) -> Unit) {
             }
             BasicTextField(
                 value = name,
-                onValueChange = { name = it },
+                onValueChange = onChange,
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onBackground),
                 cursorBrush = SolidColor(scheme.primary),
@@ -467,10 +489,7 @@ private fun NewListField(onCreate: (String) -> Unit) {
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Done,
                 ),
-                keyboardActions = KeyboardActions(onDone = {
-                    onCreate(name)
-                    name = ""
-                }),
+                keyboardActions = KeyboardActions(onDone = { onDone() }),
                 modifier = Modifier.fillMaxWidth(),
             )
         }

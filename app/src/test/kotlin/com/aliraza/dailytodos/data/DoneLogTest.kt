@@ -46,7 +46,7 @@ class DoneLogTest {
     private suspend fun doneAt(task: NewTask, instant: Instant): String {
         val id = tasks.addTask(task).id
         clock.now = instant
-        tasks.setCompleted(listOf(id), completed = true)
+        tasks.completions.complete(listOf(id))
         return id
     }
 

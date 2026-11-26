@@ -34,6 +34,8 @@ internal data class Candidate(
     /** [listName] names a list to create, as no existing one matched the tag. */
     val newList: Boolean = false,
     val repeat: RepeatValue? = null,
+    /** Its [time] is only a day part's usual one, so a clock time typed before it takes its place. */
+    val timeYields: Boolean = false,
 )
 
 internal fun interface Matcher {

@@ -6,18 +6,22 @@ import com.aliraza.dailytodos.MutableClock
 import com.aliraza.dailytodos.core.model.HeadsUp
 import com.aliraza.dailytodos.core.model.NewTask
 import com.aliraza.dailytodos.core.model.Priority
+import com.aliraza.dailytodos.core.model.Repeat
 import com.aliraza.dailytodos.core.model.Settings
 import com.aliraza.dailytodos.data.db.AppDatabase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -53,18 +57,18 @@ class TaskRepositoryTest {
     fun tearDown() = db.close()
 
     @Test
-    fun freshDatabaseHasOnlyTheDefaultDailyList() = runTest {
+    fun freshDatabaseHasOnlyTheDefaultInbox() = runTest {
         val lists = lists.observe().first()
         assertEquals(1, lists.size)
-        assertEquals("Daily", lists.single().name)
+        assertEquals("Inbox", lists.single().name)
         assertTrue(lists.single().isDefault)
     }
 
     @Test
-    fun undatedTaskInDailyGetsTomorrowButNotInOtherLists() = runTest {
-        val daily = repository.addTask(NewTask("Call bank"))
-        assertEquals(today.plusDays(1), daily.dueDate)
-        assertNull(daily.dueTime)
+    fun aTaskAddedWithoutADateStaysUndatedInEveryList() = runTest {
+        val inbox = repository.addTask(NewTask("Do nothing"))
+        assertNull(inbox.dueDate)
+        assertNull(inbox.dueTime)
 
         val groceries = lists.create("Groceries")
         val milk = repository.addTask(NewTask("Milk", listId = groceries.id))
@@ -79,9 +83,9 @@ class TaskRepositoryTest {
         val later = repository.addTask(NewTask("Dentist", dueDate = today.plusDays(3)))
         val groceries = lists.create("Groceries")
         val milk = repository.addTask(NewTask("Milk", listId = groceries.id))
-        repository.setCompleted(listOf(dueToday.id, later.id, milk.id), true)
+        repository.completions.complete(listOf(dueToday.id, later.id, milk.id))
         clock.advance(Duration.ofMinutes(5))
-        repository.setCompleted(listOf(overdue.id), true)
+        repository.completions.complete(listOf(overdue.id))
 
         assertEquals(
             listOf("Pay rent", "Stretch"),
@@ -96,12 +100,12 @@ class TaskRepositoryTest {
         val groceries = lists.create("Groceries")
         val milk = repository.addTask(NewTask("Milk", listId = groceries.id))
         val eggs = repository.addTask(NewTask("Eggs", listId = groceries.id))
-        repository.setCompleted(listOf(milk.id), true)
+        repository.completions.complete(listOf(milk.id))
         clock.advance(Duration.ofMinutes(1))
-        repository.setCompleted(listOf(eggs.id), true)
+        repository.completions.complete(listOf(eggs.id))
         assertEquals(listOf("Eggs", "Milk"), repository.observeCompletedInList(groceries.id).first().map { it.title })
 
-        repository.setCompleted(listOf(eggs.id), false)
+        repository.completions.reopen(listOf(eggs.id))
         assertEquals(listOf("Milk"), repository.observeCompletedInList(groceries.id).first().map { it.title })
     }
 
@@ -136,7 +140,7 @@ class TaskRepositoryTest {
         val milk = repository.addTask(NewTask("Milk", listId = groceries.id))
         repository.addTask(NewTask("Eggs", listId = groceries.id))
         val bread = repository.addTask(NewTask("Bread", listId = groceries.id))
-        repository.setCompleted(listOf(milk.id), true)
+        repository.completions.complete(listOf(milk.id))
         repository.setDeleted(listOf(bread.id), true)
         assertEquals(1, repository.observeOpenCounts().first()[groceries.id])
     }
@@ -217,10 +221,10 @@ class TaskRepositoryTest {
 
     @Test
     fun completeAndDeleteHideTasksAndUndoBringsThemBack() = runTest {
-        val task = repository.addTask(NewTask("Call bank"))
-        repository.setCompleted(listOf(task.id), true)
+        val task = repository.addTask(NewTask("Call bank", dueDate = today))
+        repository.completions.complete(listOf(task.id))
         assertTrue(repository.observeOpenDated().first().isEmpty())
-        repository.setCompleted(listOf(task.id), false)
+        repository.completions.reopen(listOf(task.id))
         assertEquals(listOf(task.id), repository.observeOpenDated().first().map { it.id })
 
         repository.setDeleted(listOf(task.id), true)
@@ -243,6 +247,14 @@ class TaskRepositoryTest {
         assertNull(repository.task(old.id))
         assertTrue(subtasks.observe(old.id).first().isEmpty())
         assertNotNull(repository.task(recent.id))
+    }
+
+    @Test
+    fun searchFindsATaskByItsSubTask() = runTest {
+        val trip = repository.addTask(NewTask("Plan the trip"))
+        subtasks.add(trip.id, "Book the ferry")
+        repository.addTask(NewTask("Water the plants"))
+        assertEquals(listOf("Plan the trip"), repository.search("ferry").first().map { it.title })
     }
 
     @Test
@@ -278,10 +290,131 @@ class TaskRepositoryTest {
     fun everyWriteThatCanMoveAReminderRerunsTheScheduler() = runTest {
         val task = repository.addTask(NewTask("A"))
         repository.updateTask(task.id) { it.copy(title = "B") }
-        repository.setCompleted(listOf(task.id), true)
+        repository.completions.complete(listOf(task.id))
         repository.setDeleted(listOf(task.id), true)
         settings.update { it }
         assertEquals(5, scheduleRuns)
+    }
+
+    private suspend fun daily(title: String, due: LocalDate = today, time: LocalTime? = LocalTime.of(8, 0)) =
+        repository.addTask(NewTask(title, dueDate = due, dueTime = time, repeat = Repeat.Daily()))
+
+    @Test
+    fun tickingADailyTaskMovesItToTomorrowAndLeavesADoneCopyInToday() = runTest {
+        val stretch = daily("Stretch")
+        val runs = scheduleRuns
+        val completion = repository.completions.complete(listOf(stretch.id))
+        assertEquals(runs + 1, scheduleRuns)
+
+        val rolled = repository.task(stretch.id)!!
+        assertTrue(rolled.isOpen)
+        assertEquals(today.plusDays(1), rolled.dueDate)
+        assertEquals(LocalTime.of(8, 0), rolled.dueTime)
+        assertEquals(Repeat.Daily(), rolled.repeat)
+
+        val done = repository.observeCompletedOn(today).first().single()
+        assertNotEquals(stretch.id, done.id)
+        assertEquals(listOf(Rolled(stretch, done.id)), completion.rolled)
+        assertTrue(completion.closed.isEmpty())
+        assertEquals(
+            listOf(stretch.listId, "Stretch", today, LocalTime.of(8, 0), null, noon),
+            listOf(done.listId, done.title, done.dueDate, done.dueTime, done.repeat, done.completedAt),
+        )
+        assertTrue(done.position > rolled.position)
+    }
+
+    @Test
+    fun anOverdueDailyTaskTickedTodayMovesToTomorrow() = runTest {
+        val plants = daily("Water plants", due = today.minusDays(3))
+        repository.completions.complete(listOf(plants.id))
+        assertEquals(today.plusDays(1), repository.task(plants.id)!!.dueDate)
+    }
+
+    @Test
+    fun aMondayAndWednesdayTaskTickedOnMondayMovesToWednesday() = runTest {
+        val monday = today.minusDays(2)
+        assertEquals(DayOfWeek.MONDAY, monday.dayOfWeek)
+        clock.now = LocalDateTime.of(monday, LocalTime.NOON).atZone(zone).toInstant()
+        val gym = repository.addTask(
+            NewTask("Gym", dueDate = monday, repeat = Repeat.Weekly(1, setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY))),
+        )
+        repository.completions.complete(listOf(gym.id))
+        assertEquals(today, repository.task(gym.id)!!.dueDate)
+    }
+
+    @Test
+    fun theRolledTaskStartsItsRemindersAfresh() = runTest {
+        // 8:00 has passed at noon, so the task counts as reminded; then it is snoozed.
+        val stretch = daily("Stretch")
+        repository.snooze(stretch.id, noon.plus(Duration.ofMinutes(10)))
+        val before = repository.task(stretch.id)!!
+        assertNotNull(before.notifiedFor)
+        assertNotNull(before.snoozedUntil)
+
+        repository.completions.complete(listOf(stretch.id))
+        val rolled = repository.task(stretch.id)!!
+        assertNull(rolled.notifiedFor)
+        assertNull(rolled.snoozedUntil)
+    }
+
+    @Test
+    fun undoPutsARolledTaskBackExactlyAndRemovesItsCopy() = runTest {
+        val stretch = daily("Stretch")
+        repository.snooze(stretch.id, noon.plus(Duration.ofMinutes(10)))
+        val plain = repository.addTask(NewTask("Call bank", dueDate = today))
+        val before = repository.task(stretch.id)!!
+
+        val completion = repository.completions.complete(listOf(stretch.id, plain.id))
+        assertEquals(listOf(plain.id), completion.closed)
+        val copyId = completion.rolled.single().doneCopyId
+        clock.advance(Duration.ofMinutes(1))
+        val runs = scheduleRuns
+        repository.completions.undo(completion)
+        assertEquals(runs + 1, scheduleRuns)
+
+        val after = repository.task(stretch.id)!!
+        assertEquals(before, after.copy(updatedAt = before.updatedAt))
+        assertNull(repository.task(copyId))
+        assertTrue(repository.task(plain.id)!!.isOpen)
+        assertTrue(repository.observeCompletedOn(today).first().isEmpty())
+    }
+
+    @Test
+    fun aTaskWithoutARepeatIsSimplyCompleted() = runTest {
+        val call = repository.addTask(NewTask("Call bank", dueDate = today))
+        val completion = repository.completions.complete(listOf(call.id))
+        assertEquals(Completion(closed = listOf(call.id), rolled = emptyList()), completion)
+        assertEquals(noon, repository.task(call.id)!!.completedAt)
+        assertEquals(today, repository.task(call.id)!!.dueDate)
+    }
+
+    @Test
+    fun aRepeatingTaskWithNoDateIsSimplyCompleted() = runTest {
+        val read = repository.addTask(NewTask("Read", repeat = Repeat.Daily()))
+        val completion = repository.completions.complete(listOf(read.id))
+        assertEquals(listOf(read.id), completion.closed)
+        assertFalse(repository.task(read.id)!!.isOpen)
+    }
+
+    @Test
+    fun aTaskAlreadyDoneIsLeftAloneAndUndoDoesNotReopenIt() = runTest {
+        val call = repository.addTask(NewTask("Call bank", dueDate = today))
+        repository.completions.complete(listOf(call.id))
+        clock.advance(Duration.ofMinutes(5))
+        val again = repository.completions.complete(listOf(call.id))
+        assertTrue(again.closed.isEmpty())
+        repository.completions.undo(again)
+        assertEquals(noon, repository.task(call.id)!!.completedAt)
+    }
+
+    @Test
+    fun anEditKeepsTheRepeatItSets() = runTest {
+        val call = repository.addTask(NewTask("Call bank", dueDate = today))
+        assertNull(call.repeat)
+        repository.updateTask(call.id) { it.copy(repeat = Repeat.Weekdays) }
+        assertEquals(Repeat.Weekdays, repository.task(call.id)!!.repeat)
+        repository.updateTask(call.id) { it.copy(repeat = null) }
+        assertNull(repository.task(call.id)!!.repeat)
     }
 
     @Test

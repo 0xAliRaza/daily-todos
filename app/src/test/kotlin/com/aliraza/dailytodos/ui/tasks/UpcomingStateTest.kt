@@ -23,8 +23,13 @@ class UpcomingStateTest {
         updatedAt = Instant.EPOCH,
     )
 
-    /** The board's week: tomorrow two tasks, Monday one, Friday one, nothing Tue–Thu or Sat, then Later. */
+    /**
+     * Two days overdue, one task today, tomorrow two, Monday one, Friday one, nothing Tue–Thu, then
+     * Later from the eighth day on.
+     */
     private val byDay = mapOf(
+        day(-2) to listOf(task("late", day(-2))),
+        day(0) to listOf(task("now", day(0))),
         day(1) to listOf(task("mum", day(1)), task("tap", day(1))),
         day(2) to listOf(task("expenses", day(2))),
         day(6) to listOf(task("flights", day(6))),
@@ -34,23 +39,34 @@ class UpcomingStateTest {
     private val plan = UpcomingPlan.of(today, byDay)
 
     private fun describe(line: UpcomingLine): String = when (line) {
+        is UpcomingLine.Overdue -> "overdue ${line.ids.size}"
+
         is UpcomingLine.Week -> "week ${line.count}"
+
         is UpcomingLine.Day -> "day ${line.date.dayOfMonth}"
+
         is UpcomingLine.Free -> "free ${line.first.dayOfMonth}-${line.last.dayOfMonth}"
+
         is UpcomingLine.Later -> "later ${line.count}"
-        is UpcomingLine.Item -> if (line.later) "later:${line.task.id}" else line.task.id
+
+        is UpcomingLine.Item -> when (line.group) {
+            UpcomingLine.Group.OVERDUE -> "overdue:${line.task.id}"
+            UpcomingLine.Group.LATER -> "later:${line.task.id}"
+            UpcomingLine.Group.DAY -> line.task.id
+        }
     }
 
     @Test
-    fun theWeekListsDaysWithTasksFoldsFreeRunsAndEndsWithLater() {
+    fun overdueComesFirstThenTheWeekFromTodayFoldingFreeRunsThenLater() {
         assertEquals(
             listOf(
-                "week 4",
+                "overdue 1", "overdue:late",
+                "week 5",
+                "day 21", "now",
                 "day 22", "mum", "tap",
                 "day 23", "expenses",
                 "free 24-26",
                 "day 27", "flights",
-                "free 28-28",
                 "later 2", "later:dentist", "later:far",
             ),
             plan.lines.map(::describe),
@@ -58,45 +74,47 @@ class UpcomingStateTest {
     }
 
     @Test
-    fun aWeekWithNothingPlannedIsOneFreeLineAndNoLaterWithoutLaterTasks() {
-        assertEquals(listOf("week 0", "free 22-28"), UpcomingPlan.of(today, emptyMap()).lines.map(::describe))
+    fun aWeekWithNothingPlannedIsOneFreeLineFromToday() {
+        assertEquals(listOf("week 0", "free 21-27"), UpcomingPlan.of(today, emptyMap()).lines.map(::describe))
     }
 
     @Test
     fun theEighthDayAlreadyBelongsToLater() {
-        val lines = UpcomingPlan.of(today, mapOf(day(8) to listOf(task("x", day(8))))).lines
-        assertEquals(listOf("week 0", "free 22-28", "later 1", "later:x"), lines.map(::describe))
+        val lines = UpcomingPlan.of(today, mapOf(day(7) to listOf(task("x", day(7))))).lines
+        assertEquals(listOf("week 0", "free 21-27", "later 1", "later:x"), lines.map(::describe))
     }
 
     @Test
     fun aStripDayJumpsToItsHeaderOrTheFreeRunHoldingIt() {
-        assertEquals(1, plan.indexOf(day(1)))
-        assertEquals(4, plan.indexOf(day(2)))
-        assertEquals(6, plan.indexOf(day(3)))
-        assertEquals(6, plan.indexOf(day(5)))
-        assertEquals(7, plan.indexOf(day(6)))
-        assertEquals(9, plan.indexOf(day(7)))
+        assertEquals(3, plan.indexOf(today))
+        assertEquals(5, plan.indexOf(day(1)))
+        assertEquals(8, plan.indexOf(day(2)))
+        assertEquals(10, plan.indexOf(day(3)))
+        assertEquals(10, plan.indexOf(day(5)))
+        assertEquals(11, plan.indexOf(day(6)))
     }
 
     @Test
     fun aStripDayBeyondTheWeekJumpsIntoLaterAtTheFirstTaskOnOrAfterIt() {
-        assertEquals(11, plan.indexOf(day(8)))
-        assertEquals(11, plan.indexOf(day(11)))
-        assertEquals(12, plan.indexOf(day(12)))
-        // Past every task, the jump goes as far as the list does.
-        assertEquals(12, plan.indexOf(day(60)))
-        // Today and earlier have no line of their own: the top.
-        assertEquals(0, plan.indexOf(today))
+        assertEquals(14, plan.indexOf(day(7)))
+        assertEquals(14, plan.indexOf(day(11)))
+        assertEquals(15, plan.indexOf(day(12)))
+        // Past every task: the last line.
+        assertEquals(15, plan.indexOf(day(60)))
+        // A past day: the top, where overdue sits.
+        assertEquals(0, plan.indexOf(day(-1)))
     }
 
     @Test
     fun theStripFollowsTheDayOfTheTopLine() {
-        assertEquals(day(1), plan.dayAt(0))
-        assertEquals(day(1), plan.dayAt(2))
-        assertEquals(day(2), plan.dayAt(4))
-        assertEquals(day(3), plan.dayAt(6))
-        assertEquals(day(8), plan.dayAt(10))
-        assertEquals(day(40), plan.dayAt(12))
+        assertEquals(today, plan.dayAt(0))
+        assertEquals(today, plan.dayAt(1))
+        assertEquals(today, plan.dayAt(3))
+        assertEquals(day(1), plan.dayAt(5))
+        assertEquals(day(2), plan.dayAt(8))
+        assertEquals(day(3), plan.dayAt(10))
+        assertEquals(day(7), plan.dayAt(13))
+        assertEquals(day(40), plan.dayAt(15))
         assertEquals(day(40), plan.dayAt(99))
     }
 
@@ -116,7 +134,7 @@ class UpcomingStateTest {
         assertEquals(null, state.page(forward = false))
         assertEquals(state.thisWeek, state.weekStart)
         assertEquals(LocalDate.of(2026, 11, 23), state.page(forward = true))
-        assertEquals(LocalDate.of(2026, 11, 19), state.page(forward = false))
+        assertEquals(LocalDate.of(2026, 11, 18), state.page(forward = false))
         state.selected = today.plusDays(9)
         assertEquals(false, state.isHome)
         state.home()

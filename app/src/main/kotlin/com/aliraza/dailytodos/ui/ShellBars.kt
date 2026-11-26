@@ -43,8 +43,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliraza.dailytodos.R
+import com.aliraza.dailytodos.core.model.TaskList
 import com.aliraza.dailytodos.ui.calendar.CalendarMode
 import com.aliraza.dailytodos.ui.calendar.CalendarState
+import com.aliraza.dailytodos.ui.calendar.UpcomingTabState
 import com.aliraza.dailytodos.ui.calendar.visibleDays
 import com.aliraza.dailytodos.ui.components.AppIcons
 import com.aliraza.dailytodos.ui.components.AppSheet
@@ -61,17 +63,18 @@ import kotlinx.coroutines.flow.flowOf
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-/** The four tabs, in order, with their icons and names. */
+/** The five tabs, in order, with their icons and names. The Inbox tab takes the list's own name. */
 private val Tabs = listOf(
+    Triple(Route.INBOX, AppIcons.Tab.INBOX, R.string.inbox_title),
     Triple(Route.TODAY, AppIcons.Tab.TODAY, R.string.today_title),
     Triple(Route.UPCOMING, AppIcons.Tab.UPCOMING, R.string.upcoming_title),
-    Triple(Route.CALENDAR, AppIcons.Tab.CALENDAR, R.string.calendar_title),
+    Triple(Route.FOCUS, AppIcons.Tab.FOCUS, R.string.focus_title),
     Triple(Route.LISTS, AppIcons.Tab.LISTS, R.string.lists_title),
 )
 
 /** The tab bar: the picked tab's icon filled on an accent-container pill, its name bold in the accent. */
 @Composable
-internal fun TabBar(route: String, onTab: (String) -> Unit) {
+internal fun TabBar(route: String, inboxName: String?, onTab: (String) -> Unit) {
     BarRow {
         Tabs.forEach { (target, tab, label) ->
             val selected = route == target
@@ -83,7 +86,7 @@ internal fun TabBar(route: String, onTab: (String) -> Unit) {
             }
             BarItem(
                 icon = icon,
-                label = stringResource(label),
+                label = inboxName?.takeIf { target == Route.INBOX } ?: stringResource(label),
                 color = if (selected) tokens.accent else tokens.ink2,
                 selected = selected,
                 role = Role.Tab,
@@ -198,26 +201,40 @@ internal fun SelectionHeader(selection: Selection, visible: List<String>) {
     }
 }
 
+/** The default list, which the Inbox tab shows; null until the lists load. */
+@Composable
+internal fun rememberInbox(tasks: TasksViewModel): TaskList? {
+    val lists by tasks.lists.collectAsStateWithLifecycle()
+    return lists.firstOrNull { it.isDefault }
+}
+
 /**
  * The open tasks [route] shows, in its order: what Select all picks. The calendar counts the days in its
  * view (the picked day in Month, where only that day's tasks are listed).
  */
 @Composable
-internal fun rememberVisibleIds(route: String, tasks: TasksViewModel, calendar: CalendarState): List<String> {
-    val listId = route.listId()
+internal fun rememberVisibleIds(route: String, tasks: TasksViewModel, upcoming: UpcomingTabState): List<String> {
+    val calendar = upcoming.calendar.takeIf { upcoming.view.mode != null }
+    val listId = route.listShown(rememberInbox(tasks)?.id)
     val listFlow = remember(listId) { listId?.let(tasks::listTasks) ?: flowOf(emptyList()) }
     val inList by listFlow.collectAsStateWithLifecycle(emptyList())
     val today by tasks.todaySections.collectAsStateWithLifecycle()
-    val upcoming by tasks.upcoming.collectAsStateWithLifecycle()
     val byDay by tasks.byDay.collectAsStateWithLifecycle()
     val results by tasks.results.collectAsStateWithLifecycle()
     val weekStart = LocalWeekStart.current
     val visible = when {
         listId != null -> inList
+
         route == Route.TODAY -> today?.all.orEmpty()
-        route == Route.UPCOMING -> upcoming.orEmpty().values.flatten()
+
+        route == Route.UPCOMING && calendar != null ->
+            calendarDays(calendar, weekStart).flatMap { byDay.orEmpty()[it].orEmpty() }
+
+        // The list runs from overdue through today and on, in day order, like the screen.
+        route == Route.UPCOMING -> byDay.orEmpty().toSortedMap().values.flatten()
+
         route == Route.SEARCH -> results
-        route == Route.CALENDAR -> calendarDays(calendar, weekStart).flatMap { byDay.orEmpty()[it].orEmpty() }
+
         else -> emptyList()
     }
     return visible.filter { it.completedAt == null }.map { it.id }

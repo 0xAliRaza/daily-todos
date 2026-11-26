@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -107,6 +108,7 @@ fun FocusScreen(
     padding: PaddingValues,
     onComplete: () -> Unit,
     onGone: () -> Unit,
+    onChange: (() -> Unit)? = null,
 ) {
     val task by remember(taskId) { viewModel.task(taskId) }.collectAsStateWithLifecycle(null)
     val focused by remember(taskId) { viewModel.focused(taskId) }.collectAsStateWithLifecycle(TaskFocusTotal.None)
@@ -126,18 +128,29 @@ fun FocusScreen(
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER)) {
-                KeepScreenOnToggle(
-                    settings.keepScreenOn,
-                    viewModel::setKeepScreenOn,
-                    Modifier.align(Alignment.End),
-                    tint.pill,
-                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    onChange?.takeIf { mood == Mood.READY }?.let { ChangeTask(it) }
+                    Spacer(Modifier.weight(1f))
+                    KeepScreenOnToggle(settings.keepScreenOn, viewModel::setKeepScreenOn, tone = tint.pill)
+                }
                 TaskHeader(current, focusHeadline(mood, focused.focused, focused.sessions), onComplete)
             }
             Middle(mood, timer, settings, now, viewModel, length, focused, tint)
             Controls(mood, timer, settings, now, viewModel, taskId, tint)
         }
     }
+}
+
+/** "Change", on the Focus tab while Ready: back to the picker to focus on something else. */
+@Composable
+private fun ChangeTask(onClick: () -> Unit) {
+    Text(
+        stringResource(R.string.focus_change),
+        style = MaterialTheme.typography.button,
+        color = MaterialTheme.tokens.accent,
+        modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+    )
 }
 
 /** The dial with what goes round it: the break's chip above, presets or the day's focus below. */

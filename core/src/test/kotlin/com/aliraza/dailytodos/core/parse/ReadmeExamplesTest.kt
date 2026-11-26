@@ -1,10 +1,12 @@
 package com.aliraza.dailytodos.core.parse
 
 import com.aliraza.dailytodos.core.model.Priority
+import com.aliraza.dailytodos.core.model.Repeat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -55,5 +57,15 @@ class ReadmeExamplesTest {
         val result = parse("Plan trip #weekend-trip")
         assertEquals("Weekend trip", result.listName)
         assertTrue(result.newList)
+    }
+
+    @Test
+    fun gym() {
+        val result = parse("Gym every mon wed 7am")
+        assertEquals("Gym", result.title)
+        assertEquals(Repeat.Weekly(1, setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)), result.repeat)
+        // 7 AM has passed on this Wednesday, so the first one is next Monday.
+        assertEquals(LocalDate.of(2026, 11, 23), result.date)
+        assertEquals(LocalTime.of(7, 0), result.time)
     }
 }

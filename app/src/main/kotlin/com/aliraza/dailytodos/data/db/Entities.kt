@@ -44,6 +44,8 @@ data class TaskEntity(
     @ColumnInfo(name = "deleted_at") val deletedAt: Instant?,
     @ColumnInfo(name = "created_at") val createdAt: Instant,
     @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+    /** The repeat in its storage form ([com.aliraza.dailytodos.core.model.Repeat.encode]); null repeats never. */
+    val repeat: String?,
 )
 
 @Entity(
@@ -87,7 +89,6 @@ data class ReminderLogEntity(
 data class SettingsEntity(
     @PrimaryKey val id: Int = SINGLE_ROW,
     @ColumnInfo(name = "default_reminder_time") val defaultReminderTime: LocalTime,
-    @ColumnInfo(name = "undated_gets_tomorrow") val undatedGetsTomorrow: Boolean,
     @ColumnInfo(name = "date_only_gets_reminder") val dateOnlyGetsReminder: Boolean,
     @ColumnInfo(name = "heads_up_minutes") val headsUpMinutes: Long,
     @ColumnInfo(name = "overdue_reminders") val overdueReminders: Boolean,
@@ -153,5 +154,5 @@ data class FocusSessionEntity(
 /** A task's focus so far, as [FocusSessionDao.observeForTask] reads it. */
 data class TaskFocusRow(val focusedMs: Long, val sessions: Int)
 
-/** A task's id and title, as [TaskDao.observeKeptTitles] reads them. */
-data class TaskTitleRow(val id: String, val title: String)
+/** A task's id, title and list, as [TaskDao.observeKeptTitles] reads them. */
+data class TaskTitleRow(val id: String, val title: String, val listId: String)

@@ -24,6 +24,14 @@
         <item quantity="other">%1$d minutes more</item>
     </plurals>
     <string name="focus_screen_on">Screen on</string>
+    <!-- The Focus tab's picker -->
+    <string name="focus_pick_hint">What are you focusing on?</string>
+    <string name="focus_pick_today">Today</string>
+    <string name="focus_pick_matches">Tasks</string>
+    <string name="focus_pick_create">Focus on “%1$s”</string>
+    <string name="focus_pick_create_hint">Adds it to your Inbox, with no date</string>
+    <string name="focus_pick_empty">Type what you’ll work on, or pick a task once some are due today. Focus time is kept with its task, so the stats show where it went.</string>
+    <string name="focus_change">Change</string>
 
     <!-- Now-focusing bar -->
     <string name="bar_focus">Focus · %1$s</string>
@@ -43,6 +51,10 @@
     <string name="accent_graphite">Graphite</string>
     <string name="week_start_phone_short">Phone</string>
     <string name="week_start_phone_hint">Your phone starts weeks on %1$s</string>
+    <string name="settings_play_focus_end">Play focus end</string>
+    <string name="settings_play_break_end">Play break end</string>
+    <string name="settings_signal_vibrate_note">Phone on vibrate: only the buzz plays</string>
+    <string name="settings_signal_silent_note">Phone on silent: nothing plays</string>
 
     <!-- Reminder health -->
     <string name="health_problem_notifications">Notifications are off</string>
@@ -72,7 +84,18 @@
 
     <!-- Focus stats -->
     <string name="stats_all_time_label">All time</string>
-    <string name="stats_top_all_time">Most focused · all time</string>
+    <string name="stats_last_30_days">Last 30 days</string>
+    <string name="stats_range_7">7 days</string>
+    <string name="stats_range_30">30 days</string>
+    <string name="stats_where_it_went">Where it went</string>
+    <string name="stats_by_list">By list</string>
+    <!-- A row's sessions and its share of the range: "3 sessions · 42%". -->
+    <string name="stats_share_line">%1$s · %2$s</string>
+    <string name="stats_percent">%1$d%%</string>
+    <string name="stats_percent_tiny" formatted="false">&lt;1%</string>
+    <string name="stats_empty_range_7">No focus in the last 7 days</string>
+    <string name="stats_empty_range_30">No focus in the last 30 days</string>
+    <string name="stats_empty_range_body">Swipe a task right to focus on it, or pick a longer range.</string>
     <string name="stats_bar_minutes">%1$dm</string>
     <string name="stats_bar_hours">%1$dh</string>
     <string name="stats_bar_hours_minutes">%1$dh %2$dm</string>

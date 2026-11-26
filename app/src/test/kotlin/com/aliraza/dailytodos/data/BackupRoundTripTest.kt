@@ -12,6 +12,7 @@ import com.aliraza.dailytodos.core.model.FiredBy
 import com.aliraza.dailytodos.core.model.HeadsUp
 import com.aliraza.dailytodos.core.model.NewTask
 import com.aliraza.dailytodos.core.model.Priority
+import com.aliraza.dailytodos.core.model.Repeat
 import com.aliraza.dailytodos.core.model.ThemeMode
 import com.aliraza.dailytodos.core.model.WeekStart
 import com.aliraza.dailytodos.data.db.AppDatabase
@@ -24,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -84,7 +86,17 @@ class BackupRoundTripTest {
         subtasks.add(bank.id, "Write questions").let { subtasks.update(it.copy(done = true)) }
         tasks.addTask(NewTask("Milk", listId = groceries.id))
         val done = tasks.addTask(NewTask("Old chore"))
-        tasks.setCompleted(listOf(done.id), completed = true)
+        tasks.completions.complete(listOf(done.id))
+        // Ticked once: it moves on to its next occurrence and leaves a done copy behind.
+        val plants = tasks.addTask(
+            NewTask(
+                title = "Water the plants",
+                dueDate = LocalDate.of(2026, 11, 18),
+                dueTime = LocalTime.of(8, 0),
+                repeat = Repeat.Weekly(2, setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)),
+            ),
+        )
+        tasks.completions.complete(listOf(plants.id))
         val gone = tasks.addTask(NewTask("Deleted one"))
         timers.record(bank.id, Duration.ofMinutes(25), Instant.parse("2026-11-18T10:00:00Z"))
         timers.record(gone.id, Duration.ofMinutes(10), Instant.parse("2026-11-18T10:30:00Z"))
@@ -110,6 +122,10 @@ class BackupRoundTripTest {
         restored.backup.restore((read as BackupReadResult.Accepted).content)
 
         assertEquals(original.backup.snapshot(), restored.backup.snapshot())
+        assertEquals(
+            Repeat.Weekly(2, setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)),
+            restored.backup.snapshot().tasks.single { it.title == "Water the plants" && it.isOpen }.repeat,
+        )
         assertEquals(export.at, restored.settings.current().lastBackupAt)
         assertEquals(original.settings.current(), restored.settings.current())
         // Focus on the deleted task travels without it and still counts.

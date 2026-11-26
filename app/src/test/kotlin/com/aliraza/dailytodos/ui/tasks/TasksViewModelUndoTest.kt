@@ -6,7 +6,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.aliraza.dailytodos.MutableClock
 import com.aliraza.dailytodos.TestViewModels
 import com.aliraza.dailytodos.core.model.NewTask
+import com.aliraza.dailytodos.core.model.Repeat
+import com.aliraza.dailytodos.core.model.Task
 import com.aliraza.dailytodos.core.model.TaskList
+import com.aliraza.dailytodos.core.model.isNameTaken
 import com.aliraza.dailytodos.data.ListRepository
 import com.aliraza.dailytodos.data.SettingsRepository
 import com.aliraza.dailytodos.data.SubtaskRepository
@@ -51,6 +54,7 @@ class TasksViewModelUndoTest {
     private lateinit var db: AppDatabase
     private lateinit var tasks: TaskRepository
     private lateinit var lists: ListRepository
+    private lateinit var subtasks: SubtaskRepository
     private lateinit var viewModel: TasksViewModel
     private val viewModels = TestViewModels()
 
@@ -61,7 +65,8 @@ class TasksViewModelUndoTest {
         val settings = SettingsRepository(db.settings()) {}
         tasks = TaskRepository(db, clock, settings) {}
         lists = ListRepository(db.lists(), clock)
-        viewModel = viewModels.add { TasksViewModel(tasks, SubtaskRepository(db.subtasks()), lists, settings, clock) }
+        subtasks = SubtaskRepository(db.subtasks())
+        viewModel = viewModels.add { TasksViewModel(tasks, subtasks, lists, settings, clock) }
     }
 
     @After
@@ -78,6 +83,20 @@ class TasksViewModelUndoTest {
         assertEquals(UndoAction.COMPLETED, event.action)
         assertEquals("Call bank", event.title)
         assertEquals("“Call bank” completed", event.text(resources))
+    }
+
+    /** Undo of ticking a repeating task puts it back on its day and takes the done copy away. */
+    @Test
+    fun undoingARepeatingTasksCompletionPutsItBack() = runBlocking {
+        val gym = tasks.addTask(NewTask("Gym", dueDate = today, repeat = Repeat.Daily()))
+        val event = nextUndo { viewModel.setDone(listOf(gym.id), done = true) }
+        assertEquals("“Gym” completed", event.text(resources))
+        assertEquals(today.plusDays(1), tasks.task(gym.id)?.dueDate)
+
+        event.undo()
+        withTimeout(TIMEOUT_MS) { while (tasks.task(gym.id)?.dueDate != today) delay(POLL_MS) }
+        val doneToday = withTimeout(TIMEOUT_MS) { tasks.observeCompletedOn(today).first { it.isEmpty() } }
+        assertEquals(emptyList<Task>(), doneToday)
     }
 
     @Test
@@ -130,11 +149,74 @@ class TasksViewModelUndoTest {
         assertEquals(work.id to report.position, tasks.task(report.id)?.let { it.listId to it.position })
     }
 
+    @Test
+    fun theSheetsDateChangeOffersUndoAndSaysWhereTheTaskWent() = runBlocking {
+        val call = tasks.addTask(NewTask("Call bank", dueDate = today, dueTime = LocalTime.of(16, 0)))
+        val event = nextUndo { viewModel.setWhen(call.id, null, LocalTime.of(16, 0)) }
+        val now = tasks.task(call.id)
+        assertNull(now?.dueDate)
+        // No date takes the time too, so nothing is left to remind at.
+        assertNull(now?.dueTime)
+        assertEquals(Placement("Call bank", null, call.listId, "Inbox"), event.where)
+
+        event.undo()
+        withTimeout(TIMEOUT_MS) { while (tasks.task(call.id)?.dueDate != today) delay(POLL_MS) }
+        assertEquals(LocalTime.of(16, 0), tasks.task(call.id)?.dueTime)
+    }
+
+    @Test
+    fun reschedulingSeveralToOneDayNamesTheDay() = runBlocking {
+        val call = tasks.addTask(NewTask("Call bank", dueDate = today))
+        val rent = tasks.addTask(NewTask("Pay rent", dueDate = today))
+        val friday = today.plusDays(6)
+        val event = nextUndo { viewModel.reschedule(listOf(call.id, rent.id), friday) }
+        assertEquals(friday, event.where?.date)
+    }
+
+    @Test
+    fun deletingASubTaskOffersUndoThatPutsItBack() = runBlocking {
+        val call = tasks.addTask(NewTask("Call bank"))
+        val step = subtasks.add(call.id, "Find the account number")
+        val event = nextUndo { viewModel.deleteSubtask(step) }
+        assertEquals("“Find the account number” deleted", event.text(resources))
+        assertEquals(emptyList<String>(), subtasks.observe(call.id).first().map { it.title })
+
+        event.undo()
+        withTimeout(TIMEOUT_MS) { subtasks.observe(call.id).first { it.isNotEmpty() } }
+        assertEquals(listOf(step), subtasks.observe(call.id).first())
+    }
+
+    @Test
+    fun anAddedTaskSaysWhereItWentAndAnUndatedOneStaysUndated() = runBlocking {
+        val placed = nextAdded { viewModel.add(viewModel.parse("Do nothing", emptySet())) }
+        assertEquals(Placement("Do nothing", null, placed.listId, "Inbox"), placed)
+        assertNull(tasks.openDated().firstOrNull { it.title == "Do nothing" })
+    }
+
+    @Test
+    fun aListNameIsTakenWhateverItsCase() = runBlocking {
+        val work = workList()
+        val all = lists.all()
+        assertEquals(true, all.isNameTaken(" work "))
+        assertEquals(false, all.isNameTaken("Work", exceptId = work.id))
+        assertEquals(work.id, lists.create("WORK").id)
+        assertEquals(false, lists.rename(lists.create("Home").id, "work"))
+    }
+
     private suspend fun workList(): TaskList {
         val work = lists.create("Work")
         // The move names the list from the view model's own copy, so wait until it has it.
         withTimeout(TIMEOUT_MS) { viewModel.lists.first { all -> all.any { it.id == work.id } } }
         return work
+    }
+
+    /** Runs [action] and returns where the task it adds went. */
+    private suspend fun nextAdded(action: () -> Unit): Placement = coroutineScope {
+        val event: Deferred<Placement> = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(TIMEOUT_MS) { viewModel.added.first() }
+        }
+        action()
+        event.await()
     }
 
     /** Runs [action] and returns the undo it offers. */

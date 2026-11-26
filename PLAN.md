@@ -59,14 +59,15 @@ write a migration test from the first schema change.
 - `tasks`: `id` (UUID text), `title`, `notes`, `priority` (0 none, 1 to 3), `due_date` (ISO date, nullable),
   `due_time` (`HH:mm`, nullable), `position` (manual order), `snoozed_until` (epoch ms, nullable),
   `notified_for` (epoch ms of the reminder instant already posted, nullable), `completed_at`, `deleted_at`
-  (soft delete for undo), `created_at`, `updated_at`, `list_id` (required).
+  (soft delete for undo), `created_at`, `updated_at`, `list_id` (required), `repeat` (compact rule such as
+  `w/2/MO,WE`, nullable; since version 7).
 - `lists`: `id`, `name`, `position`, `is_default`, `deleted_at` (soft delete, so deleting a list can be
-  undone). Exactly one default list, id `default`, created on first run and named "Daily"; it can be
+  undone). Exactly one default list, id `default`, created on first run and named "Inbox" ("Daily" before 2026-11-26); it can be
   renamed but not deleted.
 - `subtasks`: `id`, `task_id`, `title`, `done`, `position`. One level only.
 - `reminder_log`: `task_id`, due instant, fired-at instant, how it fired (alarm, catch-up, before unlock).
   The newest 200 rows are kept. No titles.
-- `settings` (one row, written on the first change; a missing row means all defaults): default reminder time (10:00), "undated tasks get tomorrow" (on), "date-only tasks
+- `settings` (one row, written on the first change; a missing row means all defaults): default reminder time (10:00), "date-only tasks
   get a reminder" (on), early heads-up minutes (0, 10, 30 or 60; default 0), overdue reminders (on), overdue
   reminder time (09:00), Do Not Disturb override (off), focus minutes (25), break minutes (5), the custom
   focus and break minutes of the timer's fourth chip (90, 20), timer signal (sound, vibrate, both), theme
@@ -95,9 +96,8 @@ Rules that follow from the model:
 2. The reminder instant of a task is: `snoozed_until` if set; else `due_date` at `due_time` minus the
    early heads-up minutes; else `due_date` at the default reminder time (if that setting is on); else none.
    It is computed, never stored, so changing a setting moves every affected reminder.
-3. "Undated tasks get tomorrow" is applied when a task is created in the default list: `due_date` becomes
-   tomorrow and `due_time` stays empty, so rule 2 gives it the default time. Tasks created in any other
-   list stay undated.
+3. No date is added behind the user's back: a task created without one stays undated and never reminds.
+   (Until 2026-11-26 a setting gave undated default-list tasks tomorrow; section 10b.)
 4. A reminder is "already posted" when `notified_for` equals its current instant. Editing the date or time
    changes the instant, which makes it eligible again.
 5. Overdue: while a task is undone and its `due_date` is before today, its reminder instant is today at
@@ -261,7 +261,8 @@ Rules:
 5. A date with no year that has already passed means next year. Numeric date order follows the locale flag.
 6. The title is the line minus the recognised parts. If that would leave it empty, recognise nothing.
 7. Tapping a highlighted part excludes it, and the parser accepts that exclusion on the next pass.
-8. The "undated gets tomorrow" default is applied by the domain layer after parsing, not by the parser.
+8. Repeats are read as `SpanKind.REPEAT` ("every day", "every mon wed", "every month on the 5th"); a
+   repeat with no date words starts on its first occurrence (today counts if its time is still ahead).
 
 Tests are table-driven, at least 150 rows, and include negatives ("Read Tomorrow book", "sat down with
 Sam", "May I call back").
@@ -287,7 +288,7 @@ Decided while building M1 (planner defaults, changeable on request):
 1. Today: Overdue, then today's timed tasks by time, then the rest in manual order. Tasks from every list.
 2. Upcoming: a week strip at the top, tasks grouped by day. Tasks from every list. Calendar (Day, 3 days,
    Week, Month) is its own tab next to it; the four tabs are Today, Upcoming, Calendar and Lists.
-3. Lists: "Daily" first, then the user's lists; create, rename, reorder, delete. A row outside its own list
+3. Lists: the Inbox first, then the user's lists; create, rename, reorder, delete. A row outside its own list
    shows the list name. Adding from inside a list files the task there. Deleting a list asks first and
    deletes its tasks, with undo (planner default).
 4. Add: a bottom sheet with the one-line field, live highlighting, and chips for what was recognised.
@@ -465,6 +466,47 @@ owner:
 13. Reminder history shows titles looked up live; the log still stores none.
 14. "Week starts on" offers Phone, Monday and Sunday, with the phone's day in the hint.
 15. The new launcher icon is the through-ring on solid #2563EB, with a matching status-bar icon.
+
+## 10b. Inbox, Focus tab, repeats and no hidden tasks (2026-11-26)
+
+A task added with its day tapped away landed undated in "Daily" and showed nowhere but that list. The
+owner asked for that class of caveat to go, and for a Focus tab, Upcoming and Calendar in one tab and
+repeating tasks. Decisions, delegated by the owner:
+
+1. Five tabs: Inbox, Today, Upcoming, Focus, Lists, opening on Today. The Inbox tab is the default list's
+   page (found by `is_default`, since a restored backup may give it any id) and leaves the Lists screen.
+   Today stays only what's due. The owner chose this proven layout over a four-tab one where the Inbox
+   sat in Lists (an undated task was then one tab and a tap away) or folded under Today. Search and
+   Settings stay header actions.
+2. The default list is the "Inbox"; a default list still named "Daily" is renamed by the v7 migration,
+   which also adds `tasks.repeat` and drops the setting below. Backups move to format version 3 (v1 and
+   v2 files still import; `docs/backup-format.md`).
+   "Undated tasks get tomorrow" is gone. Today and Upcoming pre-set the add bar's Date chip (today, the
+   picked day) and a list screen its list chip; the line starts empty and a typed word wins over a chip.
+   Chip picks set the chip rather than writing words into the line. This follows the proven pattern; an
+   earlier take wrote the screen's words ("today", "#groceries") into the line, which read as leftover
+   text.
+3. Any add, reschedule or sheet date change that sends a task off the screen in front says where it went,
+   with View (or Undo). Snackbars swipe away and replace each other; they don't queue.
+4. A today task added after its reminder time reminds next morning as overdue, not at once: with Today
+   pre-setting today's date, pinging at once would fire on nearly every add after 10:00.
+5. Upcoming's view pill: List, Day, 3 days, Week, Month. The picked day carries across views; the view is
+   kept across rotation. The list starts with overdue tasks and today, as the proven pattern does, so a
+   task dated today shows in Upcoming too; the app still opens on Today.
+6. The Focus tab shows the running timer's task, else a picker: today's open tasks, matches while typing,
+   and "Focus on “…”". A trimmed, case-insensitive match with an open task reuses it; otherwise an undated
+   Inbox task is made. Stats fold same-titled tasks into one row.
+7. Focus stats move from Settings to a button at the top of the Focus tab: 7 days, 30 days or all time,
+   bars per day (per month for all time), where it went by task and by list. Settings plays both end
+   signals exactly as a real end would.
+8. Repeats: daily (every n days), weekdays, weekly on days (every n weeks), monthly on a day (clamped to the
+   month's end) and yearly. Ticking one writes a done copy (fresh id, no repeat) and moves the task to the
+   first occurrence after max(due date, today), so done lists, history and search work unchanged and focus
+   time stays on the one task. Undo deletes the copy and restores the task's date and reminder state.
+9. List names are unique, case ignored, so a `#tag` always means one list.
+10. Audit fixes: undo for the sheet's date and time and for deleting a sub-task; a half-typed sub-task is
+    kept when the sheet closes; a swiped-away date pick is kept; search covers sub-tasks; Upcoming and
+    the calendar follow midnight.
 
 ## 11. Open decisions for the owner
 

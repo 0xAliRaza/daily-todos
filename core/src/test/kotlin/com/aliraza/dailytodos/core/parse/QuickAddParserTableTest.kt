@@ -70,6 +70,11 @@ class QuickAddParserTableTest(private val row: Row) {
             Row("tomorrow call bank", "call bank", TOMORROW),
             Row("Call bank by tomorrow", "Call bank", TOMORROW),
             Row("Pay rent tonight", "Pay rent", TODAY, "20:00"),
+            // A clock time beside "tonight" is the time it means: before or after, with or without "at".
+            Row("Pay rent tonight 10pm", "Pay rent", TODAY, "22:00"),
+            Row("Pay rent tonight at 9", "Pay rent", TODAY, "21:00"),
+            Row("Pay rent 10pm tonight", "Pay rent", TODAY, "22:00"),
+            Row("Pay rent at 9 tonight", "Pay rent", TODAY, "21:00"),
             Row("Call bank tomorrow tomorrow", "Call bank tomorrow", TOMORROW),
             Row("Call bank by tod", "Call bank", TODAY),
             // A short form as the last word wins over a name typed in lower case; tapping it un-recognises it.
@@ -267,6 +272,9 @@ class QuickAddParserTableTest(private val row: Row) {
             Row("Run friday evening", "Run", FRIDAY, "18:00"),
             Row("Run 25 dec morning", "Run", "2026-12-25", "09:00"),
             Row("Run this evening", "Run", TODAY, "18:00"),
+            Row("Run this evening 7pm", "Run", TODAY, "19:00"),
+            Row("Run this evening at 8", "Run", TODAY, "20:00"),
+            Row("Run 7pm this evening", "Run", TODAY, "19:00"),
             Row("Run this morning", "Run", TODAY, "09:00"),
             Row("Run this afternoon", "Run", TODAY, "14:00"),
             Row("Run in the evening", "Run", TODAY, "18:00"),

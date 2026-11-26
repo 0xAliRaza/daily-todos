@@ -34,13 +34,15 @@
     <string name="time_use_clock">Use the clock</string>
 
     <!-- Today, Upcoming, Lists, Search -->
+    <!-- The Inbox tab's name until the lists load; then it takes the default list's own name -->
+    <string name="inbox_title">Inbox</string>
     <string name="today_title">Today</string>
     <string name="today_empty_title">All clear</string>
     <string name="today_empty_body">Nothing due today. Tap + to add something, or enjoy the free time.</string>
     <string name="today_done_title">All done for today</string>
     <string name="today_section_overdue">Overdue</string>
     <string name="upcoming_title">Upcoming</string>
-    <string name="calendar_title">Calendar</string>
+    <string name="upcoming_view_list">List</string>
     <string name="calendar_day">Day</string>
     <string name="calendar_three_days">3 days</string>
     <string name="calendar_week">Week</string>
@@ -73,13 +75,16 @@
     <string name="search_title">Search</string>
     <string name="search_placeholder">Search tasks</string>
     <string name="search_hint_title">Find anything</string>
-    <string name="search_hint_body">Titles and notes across every list, done tasks too.</string>
+    <string name="search_hint_body">Titles, notes and sub-tasks across every list, done tasks too.</string>
     <string name="search_none_title">No matches</string>
     <string name="search_none_body">Nothing has “%1$s” in it.</string>
 
     <!-- Quick add -->
     <string name="add_placeholder">Add a task</string>
     <string name="add_to_list">Add to %1$s</string>
+    <string name="list_name_taken">A list with this name already exists</string>
+    <!-- The list chip when the typed #tag names no list yet: adding the task makes it -->
+    <string name="add_new_list">New list · %1$s</string>
 
     <!-- Undo -->
     <plurals name="undo_completed">
@@ -182,8 +187,6 @@
     <string name="settings_title">Settings</string>
     <string name="settings_reminders">Reminders</string>
     <string name="settings_default_time">Default reminder time</string>
-    <string name="settings_undated_tomorrow">New %1$s tasks get tomorrow</string>
-    <string name="settings_undated_tomorrow_hint">Tasks typed without a date</string>
     <string name="settings_date_only">Remind tasks without a time</string>
     <string name="settings_date_only_hint">At the default reminder time</string>
     <string name="settings_heads_up">Early heads-up</string>
@@ -198,7 +201,6 @@
     <string name="settings_battery_ok">Unrestricted</string>
     <string name="settings_focus">Focus</string>
     <string name="stats_title">Focus stats</string>
-    <string name="stats_hint">Time spent focusing</string>
     <string name="settings_signal">End signal</string>
     <string name="keep_screen_on">Caffeinated</string>
     <string name="caffeinated_on_title">Caffeinated</string>
@@ -313,7 +315,6 @@
     <string name="week_previous">Previous week</string>
     <string name="week_next">Next week</string>
     <!-- part C -->
-    <string name="list_default_mark">Default list · new tasks go here</string>
     <string name="calendar_done">Done · %1$d</string>
     <string name="calendar_done_focused">Done · %1$d · %2$s focused</string>
     <string name="calendar_done_at">Done %1$s</string>

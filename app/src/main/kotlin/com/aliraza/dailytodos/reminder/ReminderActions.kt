@@ -20,7 +20,7 @@ class ReminderActions(
         when {
             taskId == TestReminder.TASK_ID && action == AndroidReminderPoster.Action.SNOOZE -> test.schedule(later)
             taskId == TestReminder.TASK_ID -> Unit
-            action == AndroidReminderPoster.Action.COMPLETE -> tasks.setCompleted(listOf(taskId), completed = true)
+            action == AndroidReminderPoster.Action.COMPLETE -> tasks.completions.complete(listOf(taskId))
             action == AndroidReminderPoster.Action.SNOOZE -> tasks.snooze(taskId, later)
         }
     }

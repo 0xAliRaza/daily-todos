@@ -22,7 +22,6 @@ import com.aliraza.dailytodos.data.SettingsRepository
 import com.aliraza.dailytodos.data.SubtaskProgress
 import com.aliraza.dailytodos.data.SubtaskRepository
 import com.aliraza.dailytodos.data.TaskRepository
-import com.aliraza.dailytodos.ui.components.DefaultDate
 import com.aliraza.dailytodos.ui.components.phoneFirstDay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -46,6 +45,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 
 /** What an undoable action did, in words: [many] counts the tasks, [one] names the single one. */
 enum class UndoAction(@param:PluralsRes val many: Int, @param:StringRes val one: Int?) {
@@ -67,6 +67,7 @@ data class UndoEvent(
     val count: Int,
     val title: String? = null,
     val target: String? = null,
+    val where: Placement? = null,
     val undo: () -> Unit,
 ) {
     /** The snackbar's words: "“Call bank” completed" for one named task, "3 tasks completed" otherwise. */
@@ -79,6 +80,12 @@ data class UndoEvent(
         }
     }
 }
+
+/**
+ * Where a task ended up after adding or rescheduling: on [date], or undated in its list. The snackbar
+ * names it, so a task that leaves the screen in front never vanishes without a word.
+ */
+data class Placement(val title: String, val date: LocalDate?, val listId: String, val listName: String)
 
 /** One day in Upcoming; [tasks] is empty for a free day. */
 data class UpcomingDay(val date: LocalDate, val tasks: List<Task>)
@@ -165,64 +172,57 @@ class TasksViewModel(
 
     // Quick add
 
-    /** Reads [text] in the add bar; see [QuickAddInput.untitled]. */
-    fun parse(text: String, excluded: Set<IntRange>, untitled: Boolean = false): ParseResult = QuickAddParser.parse(
+    /** Reads [text] in the add bar, leaving the [excluded] words as title. */
+    fun parse(text: String, excluded: Set<IntRange> = emptySet()): ParseResult = QuickAddParser.parse(
         QuickAddInput(
             text,
             LocalDateTime.now(clock),
             listNames = lists.value.map { it.name },
             excluded = excluded,
-            untitled = untitled,
             weekStart = settings.value.weekStart.resolve(phoneFirstDay()),
         ),
     )
 
     /**
-     * The date a task typed as [parsed] would get without one of its own: the day picked in Upcoming, or
-     * tomorrow for the default list (PLAN.md section 4, rule 3). Null when it stays undated.
+     * The list a new task goes to: the one [ParseResult.listName] names (a typed tag, or the add bar's list
+     * chip), else the default one. Null for a list a tag asks to create, which isn't there yet.
      */
-    fun defaultDate(
-        parsed: ParseResult,
-        s: Settings,
-        contextListId: String?,
-        contextDate: LocalDate?,
-        off: Boolean,
-    ): DefaultDate? {
-        if (off || parsed.date != null || parsed.title.isBlank()) return null
-        val time = s.defaultReminderTime.takeIf { s.dateOnlyGetsReminder }
-        val date = contextDate ?: LocalDate.now(clock).plusDays(1).takeIf {
-            s.undatedGetsTomorrow && targetList(parsed, contextListId)?.isDefault == true
-        }
-        return date?.let { DefaultDate(it, time) }
-    }
-
-    /** The list a typed task goes to; null for a list the tag asks to create, which isn't there yet. */
-    private fun targetList(parsed: ParseResult, contextListId: String?): TaskList? {
+    private fun targetList(parsed: ParseResult): TaskList? {
         if (parsed.newList) return null
         val all = lists.value
-        return all.firstOrNull { it.name == parsed.listName }
-            ?: all.firstOrNull { it.id == contextListId }
-            ?: all.firstOrNull { it.isDefault }
+        return all.firstOrNull { it.name == parsed.listName } ?: all.firstOrNull { it.isDefault }
     }
 
-    fun add(parsed: ParseResult, contextListId: String?, defaultDate: DefaultDate?) {
+    private val addedEvents = MutableSharedFlow<Placement>(extraBufferCapacity = 1)
+
+    /** Each task just added, with where it went; the shell says so when that is off the screen in front. */
+    val added: SharedFlow<Placement> = addedEvents
+
+    /** Adds the task the line reads as: its date and time, priority and list, and nothing else. */
+    fun add(parsed: ParseResult) {
         if (parsed.title.isBlank()) return
         viewModelScope.launch {
-            // "#name" that matched no list makes it now; a same-named list made meanwhile is reused.
-            val created = parsed.listName?.takeIf { parsed.newList }?.let { name ->
-                lists.value.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: listRepo.create(name)
-            }
-            tasks.addTask(
+            // "#name" that matched no list makes it now; the repository reuses one of that name made meanwhile.
+            val created = parsed.listName?.takeIf { parsed.newList }?.let { listRepo.create(it) }
+            val task = tasks.addTask(
                 NewTask(
                     title = parsed.title,
-                    listId = created?.id ?: targetList(parsed, contextListId)?.id,
+                    listId = created?.id ?: targetList(parsed)?.id,
                     priority = parsed.priority,
-                    dueDate = parsed.date ?: defaultDate?.date,
+                    dueDate = parsed.date,
                     dueTime = parsed.time,
-                    useDefaultDate = defaultDate != null,
+                    repeat = parsed.repeat,
                 ),
             )
+            addedEvents.tryEmit(placementOf(task))
         }
+    }
+
+    /** Where [task] sits now. A list made a moment ago may not be in [lists] yet, so it's read if missing. */
+    private suspend fun placementOf(task: Task): Placement {
+        val list =
+            lists.value.firstOrNull { it.id == task.listId } ?: listRepo.all().firstOrNull { it.id == task.listId }
+        return Placement(task.title, task.dueDate, task.listId, list?.name.orEmpty())
     }
 
     // Task actions, each with undo
@@ -230,14 +230,22 @@ class TasksViewModel(
     fun setDone(ids: Collection<String>, done: Boolean) {
         if (ids.isEmpty()) return
         val batch = ids.toList()
+        val completions = tasks.completions
         viewModelScope.launch {
-            tasks.setCompleted(batch, done)
-            val action = if (done) UndoAction.COMPLETED else UndoAction.REOPENED
-            undoEvents.tryEmit(
-                UndoEvent(action, batch.size, titleOfOne(batch)) {
-                    viewModelScope.launch { tasks.setCompleted(batch, !done) }
-                },
-            )
+            val title = titleOfOne(batch)
+            val event = if (done) {
+                // Undo also takes back a repeating task's roll: the done copy goes, the task returns.
+                val completion = completions.complete(batch)
+                UndoEvent(UndoAction.COMPLETED, batch.size, title) {
+                    viewModelScope.launch { completions.undo(completion) }
+                }
+            } else {
+                completions.reopen(batch)
+                UndoEvent(UndoAction.REOPENED, batch.size, title) {
+                    viewModelScope.launch { completions.complete(batch) }
+                }
+            }
+            undoEvents.tryEmit(event)
         }
     }
 
@@ -268,10 +276,27 @@ class TasksViewModel(
     /** Moves [ids] to [date] (null for no date) keeping their times; undo puts each back where it was. */
     fun reschedule(ids: List<String>, date: LocalDate?) {
         if (ids.isEmpty()) return
+        redate(ids) { it.movedTo(date) }
+    }
+
+    /** Sets one task's [date] and [time] together, as the task sheet does, with the same undo. */
+    fun setWhen(id: String, date: LocalDate?, time: LocalTime?) {
+        redate(listOf(id)) { it.copy(dueDate = date, dueTime = if (date == null) null else time) }
+    }
+
+    /**
+     * Applies a date change to [ids] and offers undo, naming where the task went (or where several went,
+     * when they share a day). Undo restores each task's date and time.
+     */
+    private fun redate(ids: List<String>, change: (Task) -> Task) {
         viewModelScope.launch {
-            val before = tasks.updateTasks(ids) { it.movedTo(date) }.associateBy { it.id }
+            val before = tasks.updateTasks(ids, change).associateBy { it.id }
+            if (before.isEmpty()) return@launch
+            val after = before.values.map(change)
+            val where = after.singleOrNull()?.let { placementOf(it) }
+                ?: after.map { it.dueDate }.distinct().singleOrNull()?.let { Placement("", it, "", "") }
             undoEvents.tryEmit(
-                UndoEvent(UndoAction.RESCHEDULED, before.size, before.values.singleOrNull()?.title) {
+                UndoEvent(UndoAction.RESCHEDULED, before.size, before.values.singleOrNull()?.title, where = where) {
                     viewModelScope.launch {
                         tasks.updateTasks(before.keys) { now ->
                             val was = before.getValue(now.id)
@@ -334,8 +359,14 @@ class TasksViewModel(
         viewModelScope.launch { subtasks.update(subtask.copy(done = done)) }
     }
 
-    fun deleteSubtask(id: String) {
-        viewModelScope.launch { subtasks.delete(id) }
+    /** Deletes [subtask], with undo putting it back in its place. */
+    fun deleteSubtask(subtask: Subtask) {
+        viewModelScope.launch {
+            subtasks.delete(subtask.id)
+            undoEvents.tryEmit(
+                UndoEvent(UndoAction.DELETED, 1, subtask.title) { viewModelScope.launch { subtasks.update(subtask) } },
+            )
+        }
     }
 
     // Lists

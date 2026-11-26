@@ -3,6 +3,46 @@
 All notable changes are listed here. The format follows Keep a Changelog, and versions follow semantic
 versioning.
 
+## Unreleased
+
+### Added
+
+- Repeating tasks: type "every day", "every weekday", "every mon wed", "every 2 weeks" or "every month on
+  the 5th", or pick one from the Repeat chip or the task's Repeat row. Ticking one keeps a done copy for
+  the day and moves the task to its next day, with undo.
+- A Focus tab: type what you're working on, an open task or a new one (typing the same title again
+  reuses it), and start. Focus stats open from its chart button: 7 days, 30 days or all time, with where
+  the time went by task and by list.
+- Settings can play the exact focus-end and break-end signals.
+- An Inbox tab, first in the bar: everything not filed in a list of your own, dated or not.
+- Tapping an "added" note goes to where the task went.
+- A note says where a task went when it lands off the screen you're on ("“Call bank” added · No date ·
+  Inbox"), with View.
+
+### Changed
+
+- The default list is now the Inbox ("Daily" lists that were never renamed are renamed).
+- Upcoming holds the calendar: one pill switches between List, Day, 3 days, Week and Month.
+- Upcoming starts with overdue tasks and today, then the days ahead.
+- The add bar's chips start on the screen's day and list (today on Today, the picked day in Upcoming),
+  and a pick from a chip sets the chip instead of writing words into the line. An undated task stays
+  undated: the "undated gets tomorrow" setting is gone.
+- Recognised words in the add line get a quieter tint.
+- Snackbars swipe away, and a new one replaces the one showing instead of waiting behind it.
+- Search also finds tasks by their sub-tasks.
+
+### Fixed
+
+- A task added with its day tapped away showed only inside its list, with no word of where it went.
+- Changing a task's date or time in its sheet, and deleting a sub-task, had no undo.
+- A half-typed sub-task was lost when the sheet closed, and a date picked and swiped away was dropped.
+- "tonight 10pm" was read as 8 PM; a clock time beside "tonight" or "this evening" now wins, before or
+  after it.
+- Back with the add bar open left the app; it now closes the bar and keeps the draft.
+- A tap on the end of a short chip label could hit its × and clear it instead of opening it.
+- Two lists could share a name, so a tag could mean either.
+- Upcoming and the calendar kept yesterday as today after midnight until reopened.
+
 ## 0.2.1 — 2026-11-21
 
 ### Fixed

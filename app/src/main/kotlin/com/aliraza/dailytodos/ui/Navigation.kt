@@ -10,9 +10,13 @@ import androidx.compose.runtime.setValue
 
 /** Where the app is. A plain back stack of these; [tabs] are the bottom tabs. */
 internal object Route {
+    /** The Inbox tab: the default list's own page, with its dated and undated tasks. */
+    const val INBOX = "inbox"
     const val TODAY = "today"
     const val UPCOMING = "upcoming"
-    const val CALENDAR = "calendar"
+
+    /** The Focus tab: the timer for any task, picked or typed there. */
+    const val FOCUS = "focus"
     const val LISTS = "lists"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
@@ -23,10 +27,10 @@ internal object Route {
     /** A task's focus timer. */
     const val FOCUS_PREFIX = "focus/"
 
-    val tabs = listOf(TODAY, UPCOMING, CALENDAR, LISTS)
+    val tabs = listOf(INBOX, TODAY, UPCOMING, FOCUS, LISTS)
 
     /** Where the + button adds tasks (lists too, by their own routes). */
-    val takesTasks = setOf(TODAY, UPCOMING, CALENDAR)
+    val takesTasks = setOf(INBOX, TODAY, UPCOMING)
 
     /** Top-level places: the tabs; they get the large title and the tab bar. */
     val top = tabs.toSet()
@@ -36,7 +40,15 @@ internal object Route {
     fun focus(taskId: String) = FOCUS_PREFIX + taskId
 }
 
-internal fun String.listId(): String? = removePrefix(Route.LIST_PREFIX).takeIf { startsWith(Route.LIST_PREFIX) }
+/**
+ * The list this route shows: a list's own page, or the Inbox tab, which is the default list's page.
+ * [inboxId] is the default list's id as stored; a restored backup may give it any id, so it is never assumed.
+ */
+internal fun String.listShown(inboxId: String?): String? = when {
+    this == Route.INBOX -> inboxId
+    startsWith(Route.LIST_PREFIX) -> removePrefix(Route.LIST_PREFIX)
+    else -> null
+}
 
 internal fun String.focusTaskId(): String? = removePrefix(Route.FOCUS_PREFIX).takeIf { startsWith(Route.FOCUS_PREFIX) }
 

@@ -7,6 +7,7 @@ import com.aliraza.dailytodos.core.model.ClockFormat
 import com.aliraza.dailytodos.core.model.FiredBy
 import com.aliraza.dailytodos.core.model.HeadsUp
 import com.aliraza.dailytodos.core.model.NewTask
+import com.aliraza.dailytodos.core.model.Repeat
 import com.aliraza.dailytodos.data.ListRepository
 import com.aliraza.dailytodos.data.SettingsRepository
 import com.aliraza.dailytodos.data.TaskRepository
@@ -135,7 +136,7 @@ class ReminderSchedulerTest {
         scheduler.run(FiredBy.ALARM)
         assertEquals(setOf(gym.id), poster.shownTaskIds())
 
-        tasks.setCompleted(listOf(gym.id), completed = true)
+        tasks.completions.complete(listOf(gym.id))
         scheduler.run(FiredBy.CATCH_UP)
         assertTrue(poster.shownTaskIds().isEmpty())
     }
@@ -258,6 +259,21 @@ class ReminderSchedulerTest {
         assertTrue(tasks.openDated().isEmpty())
     }
 
+    /** Complete on a repeating task's reminder moves it on, and its next reminder is armed for that day. */
+    @Test
+    fun doneOnARepeatingTaskArmsItsNextOccurrence() = runTest {
+        val gym = tasks.addTask(NewTask("Gym", dueDate = today, dueTime = LocalTime.of(16, 0), repeat = Repeat.Daily()))
+        val actions = ReminderActions(tasks, poster, EngineTestReminder(testStore, scheduler, clock), clock)
+        clock.now = at(16)
+        scheduler.run(FiredBy.ALARM)
+
+        actions.handle(gym.id, AndroidReminderPoster.Action.COMPLETE)
+        assertFalse(gym.id in poster.shownTaskIds())
+        assertEquals(today.plusDays(1), tasks.task(gym.id)?.dueDate)
+        scheduler.run(FiredBy.CATCH_UP)
+        assertEquals(at(16, date = today.plusDays(1)), alarm.armedAt)
+    }
+
     @Test
     fun aReminderNamesItsKindDueMomentAndList() = runTest {
         settings.update { it.copy(headsUp = HeadsUp.TEN) }
@@ -278,7 +294,7 @@ class ReminderSchedulerTest {
         val bank = poster.posted.last()
         assertEquals(ReminderKind.DUE, bank.kind)
         assertEquals(LocalTime.of(16, 0), bank.dueTime)
-        assertEquals("Daily", bank.listName)
+        assertEquals("Inbox", bank.listName)
     }
 
     @Test
@@ -287,7 +303,7 @@ class ReminderSchedulerTest {
         add("Gym", 16)
         scheduler.run(FiredBy.CATCH_UP)
         val entry = mirror.read().upcoming.single()
-        assertEquals("Daily", entry.listName)
+        assertEquals("Inbox", entry.listName)
         assertEquals(at(16).toEpochMilli(), entry.dueMillis)
         assertTrue(entry.timed)
         assertEquals(at(15, 50).toEpochMilli(), entry.atMillis)
@@ -299,7 +315,7 @@ class ReminderSchedulerTest {
         val content = lockedPoster.posted.single()
         assertEquals(ReminderKind.HEADS_UP, content.kind)
         assertEquals(today to LocalTime.of(16, 0), content.dueDate to content.dueTime)
-        assertEquals("Daily", content.listName)
+        assertEquals("Inbox", content.listName)
         assertEquals(ClockFormat.H24, content.clockFormat)
     }
 
@@ -328,7 +344,7 @@ class ReminderSchedulerTest {
         assertEquals(TestReminder.TASK_ID, posted.taskId)
         assertEquals(ReminderKind.DUE, posted.kind)
         assertEquals(LocalTime.of(8, 1), posted.dueTime)
-        assertEquals("Daily", posted.listName)
+        assertEquals("Inbox", posted.listName)
         assertNull(testStore.at)
         assertEquals(at(16), alarm.armedAt)
 

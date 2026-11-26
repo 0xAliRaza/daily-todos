@@ -33,6 +33,7 @@ internal object BackupValidator {
                 yield(Text("tasks.id", task.id, Limits.MAX_ID_LENGTH))
                 yield(Text("tasks.title", task.title, Limits.MAX_TITLE_LENGTH))
                 yield(Text("tasks.notes", task.notes, Limits.MAX_NOTES_LENGTH, required = false))
+                task.repeat?.let { yield(Text("tasks.repeat", it, Limits.MAX_REPEAT_LENGTH, required = false)) }
             }
             file.subtasks.forEach { subtask ->
                 yield(Text("subtasks.id", subtask.id, Limits.MAX_ID_LENGTH))

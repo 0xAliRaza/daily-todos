@@ -7,6 +7,7 @@ import com.aliraza.dailytodos.core.model.FiredBy
 import com.aliraza.dailytodos.core.model.HeadsUp
 import com.aliraza.dailytodos.core.model.Priority
 import com.aliraza.dailytodos.core.model.ReminderLogEntry
+import com.aliraza.dailytodos.core.model.Repeat
 import com.aliraza.dailytodos.core.model.Settings
 import com.aliraza.dailytodos.core.model.Subtask
 import com.aliraza.dailytodos.core.model.Task
@@ -26,7 +27,6 @@ internal object ToFile {
 
     fun settings(s: Settings) = BackupSettings(
         defaultReminderTime = s.defaultReminderTime.format(hourMinute),
-        undatedGetsTomorrow = s.undatedGetsTomorrow,
         dateOnlyGetsReminder = s.dateOnlyGetsReminder,
         headsUpMinutes = s.headsUp.minutes,
         overdueReminders = s.overdueReminders,
@@ -57,6 +57,7 @@ internal object ToFile {
         priority = t.priority.level,
         dueDate = t.dueDate?.toString(),
         dueTime = t.dueTime?.format(hourMinute),
+        repeat = t.repeat?.encode(),
         position = t.position,
         snoozedUntil = t.snoozedUntil?.toString(),
         notifiedFor = t.notifiedFor?.toString(),
@@ -80,7 +81,6 @@ internal object FromFile {
 
     fun settings(s: BackupSettings) = Settings(
         defaultReminderTime = time(s.defaultReminderTime, "settings.defaultReminderTime"),
-        undatedGetsTomorrow = s.undatedGetsTomorrow,
         dateOnlyGetsReminder = s.dateOnlyGetsReminder,
         headsUp = HeadsUp.entries.firstOrNull { it.minutes == s.headsUpMinutes }
             ?: throw InvalidBackup("settings.headsUpMinutes"),
@@ -117,6 +117,7 @@ internal object FromFile {
                 ?: throw InvalidBackup("$field.priority"),
             dueDate = t.dueDate?.let { date(it, "$field.dueDate") },
             dueTime = t.dueTime?.let { time(it, "$field.dueTime") },
+            repeat = t.repeat?.let { Repeat.decode(it) ?: throw InvalidBackup("$field.repeat") },
             position = t.position,
             snoozedUntil = t.snoozedUntil?.let { instant(it, "$field.snoozedUntil") },
             notifiedFor = t.notifiedFor?.let { instant(it, "$field.notifiedFor") },

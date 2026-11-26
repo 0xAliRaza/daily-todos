@@ -95,16 +95,6 @@ class QuickAddParserTest {
     }
 
     @Test
-    fun anUntitledLineReadsItsWordsAlone() {
-        val text = " #groceries 25 nov"
-        val result = QuickAddParser.parse(QuickAddInput(text, now, listNames = listOf("Groceries"), untitled = true))
-        assertEquals("", result.title)
-        assertEquals("Groceries", result.listName)
-        assertEquals(LocalDate.of(2026, 11, 25), result.date)
-        assertEquals(listOf("#groceries", "25 nov"), result.spans.map { text.substring(it.range) })
-    }
-
-    @Test
     fun repeatSpanCoversItsWords() {
         val text = "Gym every mon, wed 7am p2"
         val pieces = parse(text).spans.associate { it.kind to text.substring(it.range) }
@@ -133,15 +123,5 @@ class QuickAddParserTest {
         val result = QuickAddParser.parse(QuickAddInput("Run every weekday at 8", evening))
         assertEquals(LocalDate.of(2026, 11, 19), result.date)
         assertEquals(LocalTime.of(8, 0), result.time)
-    }
-
-    @Test
-    fun anUntitledLineKeepsAnEmptyTitleWhenItsWordsAreSwitchedOff() {
-        val text = " #groceries"
-        val input = QuickAddInput(text, now, listNames = listOf("Groceries"), excluded = setOf(1..10), untitled = true)
-        val result = QuickAddParser.parse(input)
-        assertEquals("", result.title)
-        assertNull(result.listName)
-        assertEquals(emptyList<Span>(), result.spans)
     }
 }

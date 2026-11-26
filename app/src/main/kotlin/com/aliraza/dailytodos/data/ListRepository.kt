@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.util.UUID
 
-/** Lists: the default "Daily" list first, then the user's own in their order. */
+/** Lists: the default list first, then the user's own in their order. */
 class ListRepository(
     private val dao: ListDao,
     private val clock: Clock,
@@ -20,8 +20,12 @@ class ListRepository(
 
     suspend fun all(): List<TaskList> = dao.all().map { it.toDomain() }
 
-    /** Adds a list after the existing ones. */
+    /**
+     * Adds a list after the existing ones. A list already going by [name] (ignoring case) is returned
+     * instead, so two lists can never read the same as a #tag.
+     */
     suspend fun create(name: String): TaskList {
+        all().firstOrNull { it.isNamed(name) }?.let { return it }
         val list = ListEntity(
             id = UUID.randomUUID().toString(),
             name = name.trim(),
@@ -32,9 +36,12 @@ class ListRepository(
         return list.toDomain()
     }
 
-    suspend fun rename(id: String, name: String) {
-        val list = dao.get(id) ?: return
+    /** Renames list [id]; refused (false) when another list already goes by [name]. */
+    suspend fun rename(id: String, name: String): Boolean {
+        val list = dao.get(id) ?: return false
+        if (all().any { it.id != id && it.isNamed(name) }) return false
         dao.update(listOf(list.copy(name = name.trim())))
+        return true
     }
 
     /**

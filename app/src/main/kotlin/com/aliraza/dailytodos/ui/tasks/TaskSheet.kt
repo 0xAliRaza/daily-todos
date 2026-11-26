@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliraza.dailytodos.R
 import com.aliraza.dailytodos.core.model.Priority
+import com.aliraza.dailytodos.core.model.Repeat
 import com.aliraza.dailytodos.core.model.Subtask
 import com.aliraza.dailytodos.core.model.Task
 import com.aliraza.dailytodos.core.model.TaskList
@@ -72,6 +73,8 @@ import com.aliraza.dailytodos.ui.components.TimeDialog
 import com.aliraza.dailytodos.ui.components.dayLabel
 import com.aliraza.dailytodos.ui.components.dueTone
 import com.aliraza.dailytodos.ui.components.priorityColor
+import com.aliraza.dailytodos.ui.components.repeatLabel
+import com.aliraza.dailytodos.ui.components.repeatPresets
 import com.aliraza.dailytodos.ui.components.rowDivider
 import com.aliraza.dailytodos.ui.components.timeLabel
 import com.aliraza.dailytodos.ui.focus.focusTotal
@@ -81,6 +84,7 @@ import com.aliraza.dailytodos.ui.theme.groupLabel
 import com.aliraza.dailytodos.ui.theme.sheetTitle
 import com.aliraza.dailytodos.ui.theme.tokens
 import kotlinx.coroutines.delay
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
@@ -116,9 +120,7 @@ fun TaskSheet(
                 initial = DueChoice(current.dueDate, current.dueTime),
                 today = now.toLocalDate(),
                 withTime = true,
-                onPick = { choice ->
-                    viewModel.update(current.id) { it.copy(dueDate = choice.date, dueTime = choice.time) }
-                },
+                onPick = { choice -> viewModel.setWhen(current.id, choice.date, choice.time) },
                 onClose = { dating = false },
                 onBack = { dating = false },
             )
@@ -333,6 +335,7 @@ private fun Properties(
         task.dueTime?.let { timeLabel(it) } ?: stringResource(R.string.task_no_time),
         if (task.dueTime != null) dueInk else tokens.ink2,
     ) { clock = true }
+    RepeatRow(task, today, set)
     PriorityRow(task, set)
     var listMenu by remember { mutableStateOf(false) }
     Box {
@@ -349,9 +352,45 @@ private fun Properties(
         TimeDialog(
             initial = task.dueTime ?: LocalTime.of(DEFAULT_PICK_HOUR, 0),
             onDismiss = { clock = false },
-            onPick = { time -> set { it.copy(dueTime = time, dueDate = it.dueDate ?: today) } },
-            onClear = { set { it.copy(dueTime = null) } }.takeIf { task.dueTime != null },
+            onPick = { time -> viewModel.setWhen(task.id, task.dueDate ?: today, time) },
+            onClear = { viewModel.setWhen(task.id, task.dueDate, null) }.takeIf { task.dueTime != null },
         )
+    }
+}
+
+/**
+ * How the task repeats, picked from the presets on its date. A repeat needs a date to count from, so
+ * picking one for an undated task dates it on the repeat's first day from today.
+ */
+@Composable
+private fun RepeatRow(task: Task, today: LocalDate, set: ((Task) -> Task) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val tokens = MaterialTheme.tokens
+    val current = task.repeat
+    val presets = repeatPresets(task.dueDate ?: today)
+    Box {
+        DetailRow(
+            AppIcons.Repeat,
+            tokens.ink2,
+            stringResource(R.string.repeat_title),
+            current?.let { repeatLabel(it) } ?: stringResource(R.string.repeat_never),
+            if (current != null) tokens.ink else tokens.ink2,
+        ) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            val pick = { repeat: Repeat? ->
+                set { it.copy(repeat = repeat, dueDate = it.dueDate ?: repeat?.first(today)) }
+                open = false
+            }
+            DropdownMenuItem(text = { Text(stringResource(R.string.repeat_never)) }, onClick = { pick(null) })
+            // A repeat typed in words ("every 2 weeks on mon wed") stays offered next to the presets.
+            (listOfNotNull(current?.takeIf { it !in presets }) + presets).forEach { repeat ->
+                DropdownMenuItem(
+                    text = { Text(repeatLabel(repeat)) },
+                    trailingIcon = { if (repeat == current) Icon(AppIcons.Check, null) },
+                    onClick = { pick(repeat) },
+                )
+            }
+        }
     }
 }
 
@@ -455,7 +494,7 @@ private fun Subtasks(viewModel: TasksViewModel, taskId: String, subtasks: List<S
                 AppIcons.Close,
                 stringResource(R.string.action_remove),
                 tint = tokens.ink3,
-                modifier = Modifier.size(36.dp).clip(CircleShape).clickable { viewModel.deleteSubtask(sub.id) }
+                modifier = Modifier.size(36.dp).clip(CircleShape).clickable { viewModel.deleteSubtask(sub) }
                     .padding(9.dp),
             )
         }
@@ -468,6 +507,10 @@ private fun Subtasks(viewModel: TasksViewModel, taskId: String, subtasks: List<S
 private fun NewSubtask(onAdd: (String) -> Unit) {
     val tokens = MaterialTheme.tokens
     var draft by rememberSaveable { mutableStateOf("") }
+    // A sub-task typed but not yet entered is added as the sheet closes, like the title and notes are saved.
+    val pending by rememberUpdatedState(draft)
+    val add by rememberUpdatedState(onAdd)
+    DisposableEffect(Unit) { onDispose { if (pending.isNotBlank()) add(pending.trim()) } }
     val hint = MaterialTheme.typography.button.copy(fontSize = MaterialTheme.typography.body.fontSize)
     Row(
         Modifier.heightIn(min = 44.dp).padding(start = 20.dp, end = 20.dp),

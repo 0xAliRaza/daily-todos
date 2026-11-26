@@ -7,7 +7,7 @@ import com.aliraza.dailytodos.core.model.Priority
  *
  * Words are scanned left to right. At each word the matchers are tried in order and the first one whose
  * result still fits is taken: the first date and the first time win, and later ones stay in the title.
- * A line of recognised words alone is read as a title ("Monday"), unless it is [QuickAddInput.untitled].
+ * A line of recognised words alone is read as a title ("Monday").
  */
 object QuickAddParser {
     private val matchers: List<Matcher> =
@@ -19,8 +19,8 @@ object QuickAddParser {
         val tokens = Tokenizer.tokenize(input.text)
         val ctx = ParseContext(tokens, input.now, input.dayFirst, input.listNames, input.weekStart)
         val accepted = scan(ctx, input.excluded)
-        val title = if (input.untitled) "" else titleWithout(tokens, accepted)
-        if (!input.untitled && (accepted.isEmpty() || title.isEmpty())) return ParseResult(title = input.text.trim())
+        val title = titleWithout(tokens, accepted)
+        if (accepted.isEmpty() || title.isEmpty()) return ParseResult(title = input.text.trim())
 
         val resolved = RepeatResolver.resolve(
             date = accepted.firstNotNullOfOrNull { it.date },
@@ -59,14 +59,17 @@ object QuickAddParser {
         return accepted
     }
 
-    /** Each slot (date, time, priority, list, repeat) is filled at most once. */
+    /**
+     * Each slot (date, time, priority, list, repeat) is filled at most once. A day part's own time gives
+     * way to a clock time already read ("10pm tonight"); the first time read is the one kept.
+     */
     private fun fits(candidate: Candidate, accepted: List<Candidate>): Boolean {
         val hasDate = accepted.any { it.date != null }
         val hasTime = accepted.any { it.time != null }
         return when (candidate.kind) {
             SpanKind.DATE -> !hasDate
             SpanKind.TIME -> !hasTime
-            SpanKind.DATE_TIME -> !hasDate && !hasTime
+            SpanKind.DATE_TIME -> !hasDate && (!hasTime || candidate.timeYields)
             SpanKind.PRIORITY -> accepted.none { it.kind == SpanKind.PRIORITY }
             SpanKind.LIST -> accepted.none { it.kind == SpanKind.LIST }
             SpanKind.REPEAT -> accepted.none { it.kind == SpanKind.REPEAT }

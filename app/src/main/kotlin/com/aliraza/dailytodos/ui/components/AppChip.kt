@@ -59,7 +59,7 @@ fun AppChip(
         Row(
             Modifier.height(36.dp).clip(CircleShape).background(container)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(start = if (icon == null) 14.dp else 10.dp, end = if (onClear == null) 14.dp else 4.dp),
+                .padding(start = if (icon == null) 14.dp else 10.dp, end = if (onClear == null) 14.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             icon?.let {
@@ -73,9 +73,11 @@ fun AppChip(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // The × is as tall as the chip, so the system's 48 dp touch target grows it only into the gap
+            // before it: a tap on a short label ("Today") opens the chip rather than clearing it.
             onClear?.let { clear ->
                 Box(
-                    Modifier.padding(start = 2.dp).size(28.dp).clip(CircleShape)
+                    Modifier.padding(start = 2.dp).size(CLEAR_TARGET).clip(CircleShape)
                         .clickable(role = Role.Button, onClick = clear)
                         .semantics { clearLabel?.let { contentDescription = it } },
                     contentAlignment = Alignment.Center,
@@ -86,3 +88,5 @@ fun AppChip(
         }
     }
 }
+
+private val CLEAR_TARGET = 36.dp

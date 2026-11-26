@@ -54,13 +54,15 @@ class MainActivity : ComponentActivity() {
                     container.settings,
                     container.backup,
                     container.tasks,
-                    container.lists,
                     container.database.reminderLog(),
                     container.clock,
                     container.testReminder,
+                    container.endSignal,
                 )
             }
-            initializer { FocusViewModel(container.timers, container.tasks, container.settings, container.clock) }
+            initializer {
+                FocusViewModel(container.timers, container.tasks, container.lists, container.settings, container.clock)
+            }
         }
         setContent {
             val tasks: TasksViewModel = viewModel(factory = factory)

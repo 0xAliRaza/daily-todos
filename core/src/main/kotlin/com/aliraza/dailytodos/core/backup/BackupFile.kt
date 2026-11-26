@@ -7,9 +7,9 @@ import com.aliraza.dailytodos.core.model.WeekStart
 import kotlinx.serialization.Serializable
 
 /*
- * The backup file, version 2: one JSON document. Dates are ISO dates (2026-12-25), times are HH:mm wall
+ * The backup file, version 3: one JSON document. Dates are ISO dates (2026-12-25), times are HH:mm wall
  * clock values, instants are ISO-8601 UTC timestamps (2026-11-18T09:30:00Z). The format is documented
- * in docs/backup-format.md. A new optional field with a default stays version 2, since older files still
+ * in docs/backup-format.md. A new optional field with a default keeps the version, since older files still
  * read; removing or changing the meaning of a field needs a new version and an upgrade path.
  */
 
@@ -29,7 +29,6 @@ data class BackupFile(
 @Serializable
 data class BackupSettings(
     val defaultReminderTime: String,
-    val undatedGetsTomorrow: Boolean,
     val dateOnlyGetsReminder: Boolean,
     val headsUpMinutes: Long,
     val overdueReminders: Boolean,
@@ -62,6 +61,8 @@ data class BackupTask(
     val priority: Int,
     val dueDate: String?,
     val dueTime: String?,
+    /** The repeat in its storage form ([com.aliraza.dailytodos.core.model.Repeat.encode]); null repeats never. */
+    val repeat: String? = null,
     val position: Long,
     val snoozedUntil: String?,
     val notifiedFor: String?,

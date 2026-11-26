@@ -6,6 +6,10 @@
     <string name="undo_deleted_named">“%1$s” deleted</string>
     <string name="undo_rescheduled_named">“%1$s” rescheduled</string>
     <string name="undo_moved_named">“%1$s” moved to %2$s</string>
+    <!-- Where a task went, under the snackbar's message: "Fri 28 Nov · Work", "No date · Inbox" -->
+    <string name="placed_added">“%1$s” added</string>
+    <string name="placed_where">%1$s · %2$s</string>
+    <string name="action_view">View</string>
     <plurals name="undo_moved">
         <item quantity="one">Moved to %2$s</item>
         <item quantity="other">%1$d tasks moved to %2$s</item>

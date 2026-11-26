@@ -3,6 +3,7 @@ package com.aliraza.dailytodos.core.parse
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.Month
+import java.time.temporal.ChronoUnit
 
 /** The words the parser knows. English only. */
 internal object Vocabulary {
@@ -62,6 +63,36 @@ internal object Vocabulary {
     val hourUnits = setOf("h", "hr", "hrs", "hour", "hours")
     val dayUnits = setOf("d", "day", "days")
     val weekUnits = setOf("w", "wk", "wks", "week", "weeks")
+    val monthUnits = setOf("mo", "mos", "month", "months")
+    val yearUnits = setOf("y", "yr", "yrs", "year", "years")
+
+    /** Starts a repeat: "every day", "every 2 weeks", "every mon wed". */
+    const val EVERY = "every"
+
+    /** "every other week" is every 2 weeks. */
+    const val OTHER = "other"
+
+    /** "every weekday" is Monday to Friday. */
+    const val WEEKDAY = "weekday"
+
+    /** Joins weekdays in a repeat: "every monday and thursday". */
+    const val AND = "and"
+
+    /** The unit right after "every" with no number: "every day", "every month". */
+    val repeatUnits: Map<String, ChronoUnit> = mapOf(
+        "day" to ChronoUnit.DAYS,
+        "week" to ChronoUnit.WEEKS,
+        "month" to ChronoUnit.MONTHS,
+        "year" to ChronoUnit.YEARS,
+    )
+
+    /** One-word repeats, which need context to count ("Daily standup notes" stays a title). */
+    val repeatWords: Map<String, ChronoUnit> = mapOf(
+        "daily" to ChronoUnit.DAYS,
+        "weekly" to ChronoUnit.WEEKS,
+        "monthly" to ChronoUnit.MONTHS,
+        "yearly" to ChronoUnit.YEARS,
+    )
 
     val priorities = mapOf("p1" to 1, "p2" to 2, "p3" to 3)
 }

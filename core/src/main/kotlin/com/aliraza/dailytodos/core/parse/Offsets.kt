@@ -17,8 +17,11 @@ internal object Offsets {
         return if (amount > 0) Offset(amount, unit, end) else null
     }
 
-    /** Either one compact word ("2h") or an amount and a unit word ("2 hours", "an hour"). */
-    private fun amountAndUnit(ctx: ParseContext, at: Int): Triple<Long, String?, Int>? {
+    /**
+     * Either one compact word ("2h") or an amount and a unit word ("2 hours", "an hour"): the amount, the
+     * unit word as typed and the token index after it. Also reads "every 2 weeks".
+     */
+    fun amountAndUnit(ctx: ParseContext, at: Int): Triple<Long, String?, Int>? {
         val first = ctx.word(at) ?: return null
         val compactMatch = compact.matchEntire(first)
         if (compactMatch != null) {

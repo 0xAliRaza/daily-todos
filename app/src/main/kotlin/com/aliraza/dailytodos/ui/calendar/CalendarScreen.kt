@@ -83,7 +83,6 @@ import com.aliraza.dailytodos.ui.components.LocalClockFormat
 import com.aliraza.dailytodos.ui.components.LocalWeekStart
 import com.aliraza.dailytodos.ui.components.MonthGridSize
 import com.aliraza.dailytodos.ui.components.MonthWeeks
-import com.aliraza.dailytodos.ui.components.PillChoice
 import com.aliraza.dailytodos.ui.components.RoundCheck
 import com.aliraza.dailytodos.ui.components.WeekdayLetters
 import com.aliraza.dailytodos.ui.components.dayLabel
@@ -167,7 +166,7 @@ class CalendarState(today: LocalDate) {
 /**
  * Dated tasks laid out in time: a day, three days or a week as an hour grid with date-only tasks in a
  * "No time" row above it, or a month as a grid of days with the picked day's tasks below. Tasks have no
- * length, so each is a short block at its time.
+ * length, so each is a short block at its time. Upcoming's view pill picks the mode.
  */
 @Composable
 fun CalendarContent(viewModel: TasksViewModel, ctx: RowContext, state: CalendarState, padding: PaddingValues) {
@@ -175,7 +174,6 @@ fun CalendarContent(viewModel: TasksViewModel, ctx: RowContext, state: CalendarS
     val tasks = byDay ?: return
     Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
         Header(state)
-        ModeTabs(state)
         if (state.mode == CalendarMode.MONTH) {
             MonthView(viewModel, state, ctx, tasks, padding.calculateBottomPadding())
         } else {
@@ -197,29 +195,6 @@ private fun Header(state: CalendarState) {
             state.anchor = step(state.mode, state.anchor, forward = true)
         },
     )
-}
-
-@Composable
-private fun ModeTabs(state: CalendarState) {
-    val scope = rememberCoroutineScope()
-    PillChoice(
-        options = CalendarMode.entries,
-        selected = state.mode,
-        label = { stringResource(modeLabel(it)) },
-        onPick = { mode ->
-            // Month again while folded opens the whole month.
-            if (mode == state.mode && mode == CalendarMode.MONTH) scope.launch { state.fold.unfold() }
-            state.mode = mode
-        },
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-    )
-}
-
-private fun modeLabel(mode: CalendarMode): Int = when (mode) {
-    CalendarMode.DAY -> R.string.calendar_day
-    CalendarMode.THREE_DAYS -> R.string.calendar_three_days
-    CalendarMode.WEEK -> R.string.calendar_week
-    CalendarMode.MONTH -> R.string.calendar_month
 }
 
 // Day, 3 days, week

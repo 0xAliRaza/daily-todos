@@ -95,22 +95,33 @@ class QuickAddParserTest {
     }
 
     @Test
-    fun anUntitledLineReadsItsWordsAlone() {
-        val text = " #groceries 25 nov"
-        val result = QuickAddParser.parse(QuickAddInput(text, now, listNames = listOf("Groceries"), untitled = true))
-        assertEquals("", result.title)
-        assertEquals("Groceries", result.listName)
-        assertEquals(LocalDate.of(2026, 11, 25), result.date)
-        assertEquals(listOf("#groceries", "25 nov"), result.spans.map { text.substring(it.range) })
+    fun repeatSpanCoversItsWords() {
+        val text = "Gym every mon, wed 7am p2"
+        val pieces = parse(text).spans.associate { it.kind to text.substring(it.range) }
+        assertEquals(
+            mapOf(SpanKind.REPEAT to "every mon, wed", SpanKind.TIME to "7am", SpanKind.PRIORITY to "p2"),
+            pieces,
+        )
     }
 
     @Test
-    fun anUntitledLineKeepsAnEmptyTitleWhenItsWordsAreSwitchedOff() {
-        val text = " #groceries"
-        val input = QuickAddInput(text, now, listNames = listOf("Groceries"), excluded = setOf(1..10), untitled = true)
-        val result = QuickAddParser.parse(input)
-        assertEquals("", result.title)
-        assertNull(result.listName)
-        assertEquals(emptyList<Span>(), result.spans)
+    fun excludingTheRepeatKeepsTheRest() {
+        val text = "Pay rent every month on the 5th tomorrow"
+        val repeatSpan = parse(text).spans.single { it.kind == SpanKind.REPEAT }.range
+        assertEquals("every month on the 5th", text.substring(repeatSpan))
+
+        val result = parse(text, excluded = setOf(repeatSpan))
+        assertNull(result.repeat)
+        assertEquals("Pay rent every month on the 5th", result.title)
+        assertEquals(LocalDate.of(2026, 11, 19), result.date)
+    }
+
+    @Test
+    fun anAmbiguousHourOnALaterOccurrenceFollowsRuleFour() {
+        // "at 8" after 20:00 has passed today; the next weekday is tomorrow, where 8 is morning.
+        val evening = LocalDateTime.of(2026, 11, 18, 21, 0)
+        val result = QuickAddParser.parse(QuickAddInput("Run every weekday at 8", evening))
+        assertEquals(LocalDate.of(2026, 11, 19), result.date)
+        assertEquals(LocalTime.of(8, 0), result.time)
     }
 }

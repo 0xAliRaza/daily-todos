@@ -64,11 +64,15 @@ interface TaskDao {
     )
     fun observeCompletedInList(listId: String): Flow<List<TaskEntity>>
 
-    /** Title or notes contain [pattern] (a LIKE pattern); done tasks included, deleted ones not. */
+    /**
+     * Title, notes or a sub-task contain [pattern] (a LIKE pattern); done tasks included, deleted ones not.
+     */
     @Query(
         "SELECT tasks.* FROM tasks JOIN lists ON lists.id = tasks.list_id " +
             "WHERE tasks.deleted_at IS NULL AND lists.deleted_at IS NULL " +
-            "AND (tasks.title LIKE :pattern ESCAPE '\\' OR tasks.notes LIKE :pattern ESCAPE '\\') " +
+            "AND (tasks.title LIKE :pattern ESCAPE '\\' OR tasks.notes LIKE :pattern ESCAPE '\\' " +
+            "OR EXISTS (SELECT 1 FROM subtasks WHERE subtasks.task_id = tasks.id " +
+            "AND subtasks.title LIKE :pattern ESCAPE '\\')) " +
             "ORDER BY tasks.completed_at IS NOT NULL, tasks.updated_at DESC",
     )
     fun search(pattern: String): Flow<List<TaskEntity>>
@@ -83,9 +87,10 @@ interface TaskDao {
     )
     suspend fun isOpen(id: String): Boolean
 
-    /** Titles of every task that is not deleted, done ones included: what Focus stats names. */
+    /** Titles and lists of every task that is not deleted, done ones included: what Focus stats names. */
     @Query(
-        "SELECT tasks.id AS id, tasks.title AS title FROM tasks JOIN lists ON lists.id = tasks.list_id " +
+        "SELECT tasks.id AS id, tasks.title AS title, tasks.list_id AS listId FROM tasks " +
+            "JOIN lists ON lists.id = tasks.list_id " +
             "WHERE tasks.deleted_at IS NULL AND lists.deleted_at IS NULL",
     )
     fun observeKeptTitles(): Flow<List<TaskTitleRow>>
@@ -107,6 +112,10 @@ interface TaskDao {
 
     @Query("UPDATE tasks SET completed_at = :completedAt, updated_at = :now WHERE id IN (:ids)")
     suspend fun setCompleted(ids: Collection<String>, completedAt: Instant?, now: Instant)
+
+    /** Removes tasks for good, at once: only for rows undo created a moment ago. */
+    @Query("DELETE FROM tasks WHERE id IN (:ids)")
+    suspend fun deleteMany(ids: Collection<String>)
 
     @Query("UPDATE tasks SET deleted_at = :deletedAt, updated_at = :now WHERE id IN (:ids)")
     suspend fun setDeleted(ids: Collection<String>, deletedAt: Instant?, now: Instant)

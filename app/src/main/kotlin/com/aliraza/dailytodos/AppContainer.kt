@@ -53,7 +53,10 @@ class AppContainer(context: Context) {
 
     val alarmArmer by lazy { AndroidAlarmArmer(appContext) }
     val reminderPoster by lazy { AndroidReminderPoster(appContext, clock) }
-    val focusSignals by lazy { AndroidFocusSignals(appContext, EndSignal(appContext, appScope)) }
+
+    /** The one end signal: real round ends and the Settings previews play through it. */
+    val endSignal by lazy { EndSignal(appContext, appScope) }
+    val focusSignals by lazy { AndroidFocusSignals(appContext, endSignal) }
     private val mirror by lazy {
         ScheduleMirror(File(appContext.createDeviceProtectedStorageContext().filesDir, ScheduleMirror.FILE_NAME))
     }

@@ -27,7 +27,7 @@ object BackupCodec {
 
     /** The id written before the app was renamed; those files are still ours. */
     private const val LEGACY_FORMAT = "daily-tasks-backup"
-    const val VERSION = 2
+    const val VERSION = 3
 
     /** The oldest version still read; [BackupUpgrade] brings it up to [VERSION]. */
     const val OLDEST_VERSION = 1

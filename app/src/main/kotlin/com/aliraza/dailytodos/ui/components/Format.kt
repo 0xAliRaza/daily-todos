@@ -1,8 +1,9 @@
 package com.aliraza.dailytodos.ui.components
 
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalResources
 import com.aliraza.dailytodos.R
 import com.aliraza.dailytodos.core.model.ClockFormat
 import com.aliraza.dailytodos.core.model.Task
@@ -19,20 +20,17 @@ private const val WEEK_DAYS = 7L
 
 /** "Today", "Tomorrow", "Yesterday", a weekday within the coming week, else "Mon, 23 Nov". */
 @Composable
-fun dayLabel(date: LocalDate, today: LocalDate): String {
+fun dayLabel(date: LocalDate, today: LocalDate): String =
+    dayLabel(date, today, LocalResources.current, LocalConfiguration.current.locales[0])
+
+/** [dayLabel] outside composition, for text built in an effect such as a snackbar's. */
+fun dayLabel(date: LocalDate, today: LocalDate, resources: Resources, locale: Locale): String {
     val days = ChronoUnit.DAYS.between(today, date)
     return when {
-        days == 0L -> stringResource(R.string.day_today)
-
-        days == 1L -> stringResource(R.string.day_tomorrow)
-
-        days == -1L -> stringResource(R.string.day_yesterday)
-
-        days in 2 until WEEK_DAYS -> date.dayOfWeek.getDisplayName(
-            TextStyle.FULL,
-            LocalConfiguration.current.locales[0],
-        )
-
+        days == 0L -> resources.getString(R.string.day_today)
+        days == 1L -> resources.getString(R.string.day_tomorrow)
+        days == -1L -> resources.getString(R.string.day_yesterday)
+        days in 2 until WEEK_DAYS -> date.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
         else -> date.format(SHORT_DATE)
     }
 }

@@ -11,16 +11,16 @@ class NavigationTest {
     private fun fresh() = Navigation(listOf(Route.TODAY))
 
     @Test
-    fun fourTabsWithUpcomingAndCalendarApart() {
-        assertEquals(listOf(Route.TODAY, Route.UPCOMING, Route.CALENDAR, Route.LISTS), Route.tabs)
+    fun fourTabsWithCalendarInsideUpcomingAndFocusOfItsOwn() {
+        assertEquals(listOf(Route.INBOX, Route.TODAY, Route.UPCOMING, Route.FOCUS, Route.LISTS), Route.tabs)
     }
 
     @Test
     fun aTabStartsAFreshStack() {
         val nav = fresh()
         nav.open(Route.SETTINGS)
-        nav.tab(Route.CALENDAR)
-        assertEquals(listOf(Route.CALENDAR), nav.stack)
+        nav.tab(Route.FOCUS)
+        assertEquals(listOf(Route.FOCUS), nav.stack)
         assertFalse(nav.canGoBack)
     }
 
@@ -38,9 +38,16 @@ class NavigationTest {
     @Test
     fun routesNameTheirTaskOrList() {
         assertEquals("t1", Route.focus("t1").focusTaskId())
-        assertEquals("l1", Route.list("l1").listId())
+        assertEquals("l1", Route.list("l1").listShown("default"))
         assertNull(Route.TODAY.focusTaskId())
-        assertNull(Route.focus("t1").listId())
+        assertNull(Route.focus("t1").listShown("default"))
+    }
+
+    @Test
+    fun theInboxTabShowsTheDefaultListWhateverItsId() {
+        assertEquals("restored-7", Route.INBOX.listShown("restored-7"))
+        assertNull(Route.INBOX.listShown(null))
+        assertNull(Route.TODAY.listShown("restored-7"))
     }
 
     @Test

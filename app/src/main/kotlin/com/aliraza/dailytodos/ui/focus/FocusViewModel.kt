@@ -5,31 +5,39 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aliraza.dailytodos.R
+import com.aliraza.dailytodos.core.focus.FocusNames
 import com.aliraza.dailytodos.core.focus.FocusPresets
+import com.aliraza.dailytodos.core.focus.FocusRange
 import com.aliraza.dailytodos.core.focus.FocusStats
 import com.aliraza.dailytodos.core.focus.FocusTimer
+import com.aliraza.dailytodos.core.model.NewTask
 import com.aliraza.dailytodos.core.model.Settings
 import com.aliraza.dailytodos.core.model.Task
 import com.aliraza.dailytodos.core.model.TimerSignal
+import com.aliraza.dailytodos.data.ListRepository
 import com.aliraza.dailytodos.data.SettingsRepository
 import com.aliraza.dailytodos.data.TaskFocusTotal
 import com.aliraza.dailytodos.data.TaskRepository
 import com.aliraza.dailytodos.data.TimerRepository
 import com.aliraza.dailytodos.ui.components.AppIcons
+import com.aliraza.dailytodos.ui.components.phoneFirstDay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -42,6 +50,7 @@ import java.time.ZoneId
 class FocusViewModel(
     private val timers: TimerRepository,
     private val tasks: TaskRepository,
+    lists: ListRepository,
     private val settingsRepo: SettingsRepository,
     private val clock: Clock,
 ) : ViewModel() {
@@ -59,13 +68,39 @@ class FocusViewModel(
         .flatMapLatest { id -> id?.let { tasks.observeTask(it).map { task -> task?.title } } ?: flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val stats: StateFlow<FocusStats> = combine(timers.observeSessions(), tasks.observeTitles()) { sessions, titles ->
-        FocusStats.from(sessions, titles, LocalDate.now(clock), clock.zone)
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(STOP_MS),
-        FocusStats.from(emptyList(), emptyMap(), LocalDate.now(clock), clock.zone),
-    )
+    private val statsRange = MutableStateFlow(FocusRange.LAST_7_DAYS)
+
+    /** What sessions are named by: the tasks and lists that still exist. */
+    private val focusNames: Flow<FocusNames> =
+        combine(tasks.observeNamedTasks(), lists.observe()) { kept, all ->
+            FocusNames(kept, all.associate { it.id to it.name })
+        }
+
+    /** The week start as the stats count "this week": the setting, or the phone's own. */
+    private val weekStart: Flow<DayOfWeek> =
+        settings.map { it.weekStart.resolve(phoneFirstDay()) }.distinctUntilChanged()
+
+    /** Focus stats for the picked range; see [pickStatsRange]. */
+    val stats: StateFlow<FocusStats> =
+        combine(timers.observeSessions(), focusNames, statsRange, weekStart) { sessions, names, range, firstDay ->
+            FocusStats.from(sessions, names, range, LocalDate.now(clock), clock.zone, firstDay)
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(STOP_MS),
+            FocusStats.from(
+                emptyList(),
+                FocusNames(),
+                statsRange.value,
+                LocalDate.now(clock),
+                clock.zone,
+                DayOfWeek.MONDAY,
+            ),
+        )
+
+    /** Shows the stats for [range]: the last 7 days, 30 days or all time. */
+    fun pickStatsRange(range: FocusRange) {
+        statsRange.value = range
+    }
 
     fun now(): Instant = clock.instant()
 
@@ -75,6 +110,27 @@ class FocusViewModel(
     fun today(): LocalDate = LocalDate.now(clock)
 
     fun task(id: String): Flow<Task?> = tasks.observeTask(id)
+
+    /**
+     * What the Focus tab offers to focus on: today's open tasks (overdue ones included) while [query] is
+     * blank, else the open tasks it matches.
+     */
+    fun suggestions(query: String): Flow<List<Task>> = if (query.isBlank()) {
+        tasks.observeOpenDated().map { open -> open.filter { it.dueDate?.let { day -> day <= today() } == true } }
+    } else {
+        tasks.search(query).map { found -> found.filter { it.isOpen } }
+    }
+
+    /**
+     * The task to focus on for a typed [title]: an open task going by it (ignoring case), so "do nothing"
+     * typed again adds to the same task, else a new one, undated in the default list. Returns its id.
+     */
+    suspend fun focusOn(title: String): String {
+        val name = title.trim()
+        val matches = tasks.search(name).first()
+        val same = matches.firstOrNull { it.isOpen && it.title.trim().equals(name, ignoreCase = true) }
+        return same?.id ?: tasks.addTask(NewTask(name)).id
+    }
 
     fun focused(taskId: String): Flow<TaskFocusTotal> = timers.observeTaskFocus(taskId)
 

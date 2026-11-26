@@ -1,5 +1,6 @@
 package com.aliraza.dailytodos.ui
 
+import android.content.res.Resources
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -57,6 +58,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -65,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -75,34 +78,42 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliraza.dailytodos.MainActivity
 import com.aliraza.dailytodos.R
 import com.aliraza.dailytodos.core.model.TaskList
+import com.aliraza.dailytodos.core.model.isNameTaken
 import com.aliraza.dailytodos.data.TaskFocusTotal
-import com.aliraza.dailytodos.ui.calendar.CalendarContent
 import com.aliraza.dailytodos.ui.calendar.CalendarState
+import com.aliraza.dailytodos.ui.calendar.UpcomingTab
+import com.aliraza.dailytodos.ui.calendar.UpcomingTabState
+import com.aliraza.dailytodos.ui.calendar.UpcomingView
 import com.aliraza.dailytodos.ui.components.AddOptions
+import com.aliraza.dailytodos.ui.components.AddPicks
 import com.aliraza.dailytodos.ui.components.AppIcons
 import com.aliraza.dailytodos.ui.components.HeaderCollapse
 import com.aliraza.dailytodos.ui.components.KeyboardGuardBox
 import com.aliraza.dailytodos.ui.components.LargeHeader
 import com.aliraza.dailytodos.ui.components.LocalWeekStart
 import com.aliraza.dailytodos.ui.components.Notice
-import com.aliraza.dailytodos.ui.components.NoticeCard
+import com.aliraza.dailytodos.ui.components.QuickAddBack
 import com.aliraza.dailytodos.ui.components.QuickAddBar
 import com.aliraza.dailytodos.ui.components.QuickAddState
+import com.aliraza.dailytodos.ui.components.SwipeableNotice
+import com.aliraza.dailytodos.ui.components.dayLabel
 import com.aliraza.dailytodos.ui.components.due
 import com.aliraza.dailytodos.ui.components.longDateLabel
 import com.aliraza.dailytodos.ui.components.rememberHeaderCollapse
-import com.aliraza.dailytodos.ui.components.startWords
-import com.aliraza.dailytodos.ui.components.switchedOffWhen
+import com.aliraza.dailytodos.ui.components.replaceWith
+import com.aliraza.dailytodos.ui.components.withPicks
 import com.aliraza.dailytodos.ui.focus.FocusScreen
+import com.aliraza.dailytodos.ui.focus.FocusStatsScreen
+import com.aliraza.dailytodos.ui.focus.FocusTab
 import com.aliraza.dailytodos.ui.focus.FocusViewModel
 import com.aliraza.dailytodos.ui.focus.NowFocusingBar
 import com.aliraza.dailytodos.ui.focus.barActions
-import com.aliraza.dailytodos.ui.settings.FocusStatsScreen
 import com.aliraza.dailytodos.ui.settings.HealthScreen
 import com.aliraza.dailytodos.ui.settings.SettingsScreen
 import com.aliraza.dailytodos.ui.settings.SettingsViewModel
 import com.aliraza.dailytodos.ui.tasks.ListContent
 import com.aliraza.dailytodos.ui.tasks.ListsContent
+import com.aliraza.dailytodos.ui.tasks.Placement
 import com.aliraza.dailytodos.ui.tasks.RescheduleHost
 import com.aliraza.dailytodos.ui.tasks.RowContext
 import com.aliraza.dailytodos.ui.tasks.SearchContent
@@ -110,12 +121,12 @@ import com.aliraza.dailytodos.ui.tasks.Selection
 import com.aliraza.dailytodos.ui.tasks.TaskSheet
 import com.aliraza.dailytodos.ui.tasks.TasksViewModel
 import com.aliraza.dailytodos.ui.tasks.TodayContent
-import com.aliraza.dailytodos.ui.tasks.UpcomingContent
 import com.aliraza.dailytodos.ui.tasks.UpcomingState
 import com.aliraza.dailytodos.ui.tasks.rememberRowContext
 import com.aliraza.dailytodos.ui.theme.tokens
 import kotlinx.coroutines.flow.collectLatest
 import java.time.LocalDate
+import java.util.Locale
 import android.graphics.Color as AndroidColor
 
 @Composable
@@ -136,8 +147,12 @@ fun AppRoot(
     val clock = tasks.now.collectAsStateWithLifecycle()
     val today by remember { derivedStateOf { clock.value.toLocalDate() } }
     val weekStart = LocalWeekStart.current
-    val upcoming = remember(today, weekStart) { UpcomingState(today, weekStart) }
-    val calendar = remember { CalendarState(tasks.now.value.toLocalDate()) }
+    var upcomingView by rememberSaveable { mutableStateOf(UpcomingView.LIST) }
+    val upcomingList = remember(today, weekStart) { UpcomingState(today, weekStart) }
+    val calendar = remember(today) { CalendarState(today).also { c -> upcomingView.mode?.let { c.mode = it } } }
+    val upcoming = remember(upcomingList, calendar) {
+        UpcomingTabState(upcomingList, calendar, { upcomingView }) { upcomingView = it }
+    }
     LaunchedEffect(route) { selection.clear() }
     SystemBarsFollowTheme()
     OpenedEffect(
@@ -152,8 +167,12 @@ fun AppRoot(
     val pages = rememberPageTransition(nav, backEnabled = !selection.active, tabSeek)
 
     val snackbar = remember { SnackbarHostState() }
-    UndoSnackbars(tasks, snackbar)
+    UndoSnackbars(tasks, snackbar, today)
     FocusNotices(focus, snackbar)
+    val inbox = rememberInbox(tasks)
+    AddedNotices(tasks, snackbar, route, today, inbox?.id) { where ->
+        showPlacement(where, today, nav, upcoming, inbox?.id)
+    }
     val ctx = rememberRowContext(
         tasks,
         selection,
@@ -161,9 +180,10 @@ fun AppRoot(
         onFocus = nav::openFocus,
     ) { sheetTask = it }
     val quickAdd = remember { QuickAddState() }
+    QuickAddBack(quickAdd)
     val canAdd = showsAdd(route) && !selection.active
-    val addContext = contextDate(route, upcoming, calendar)
-    val addStart = rememberStartWords(tasks, route, addContext)
+    val addContext = contextDate(route, today, upcoming)
+    val addStart = rememberPresets(tasks, route, addContext)
     val topBar: @Composable (String, HeaderCollapse) -> Unit = { shown, collapse ->
         // A page sliding away keeps its title; only the page in front shows the selection, fading in.
         AnimatedContent(
@@ -172,7 +192,7 @@ fun AppRoot(
             label = "topBar",
         ) { selecting ->
             if (selecting) {
-                SelectionHeader(selection, rememberVisibleIds(shown, tasks, calendar))
+                SelectionHeader(selection, rememberVisibleIds(shown, tasks, upcoming))
             } else {
                 TopBar(shown, collapse, tasks, nav)
             }
@@ -187,7 +207,7 @@ fun AppRoot(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = {
-            SnackbarHost(snackbar) { data -> NoticeCard(data) }
+            SnackbarHost(snackbar) { data -> SwipeableNotice(data) }
         },
         floatingActionButton = {
             AnimatedVisibility(
@@ -201,15 +221,16 @@ fun AppRoot(
                 route,
                 showAdd = canAdd && quickAdd.open,
                 picking = quickAdd.picking,
+                inboxName = inbox?.name,
                 onTab = nav::tab,
                 nowFocusing = nowFocusing(focus, route, nav::openFocus),
                 selecting = selectionActions.takeIf { selection.active },
             ) {
-                AddBar(tasks, quickAdd, route, addContext)
+                AddBar(tasks, quickAdd, route)
             }
         },
     ) { padding ->
-        val screens = Screens(tasks, settings, focus, ctx, upcoming, calendar, nav)
+        val screens = Screens(tasks, settings, focus, ctx, upcoming, nav)
         val onTab = nav::tab.takeIf { !selection.active && !quickAdd.open }
         CompositionLocalProvider(LocalAddButtonLift provides addLift) {
             Pages(pages, screens, topBar, padding, PageInput(route, quickAdd.focused, quickAdd.open, tabSeek, onTab))
@@ -261,12 +282,15 @@ private fun nowFocusing(focus: FocusViewModel, route: String, onOpen: (String) -
     val timer by focus.timer.collectAsStateWithLifecycle()
     val title by focus.activeTitle.collectAsStateWithLifecycle()
     val taskId = timer.taskId
-    if (!timer.isActive || taskId == null || route == Route.focus(taskId)) return null
+    if (!timer.isActive || taskId == null || showsTimerOf(route, taskId)) return null
     return { NowFocusingBar(timer, title.orEmpty(), focus::now, focus.barActions()) { onOpen(taskId) } }
 }
 
+/** Whether [route] shows [taskId]'s timer: its own page, or the Focus tab, which shows the running one. */
+private fun showsTimerOf(route: String, taskId: String): Boolean = route == Route.focus(taskId) || route == Route.FOCUS
+
 /** Whether [route] has the + button that adds tasks: the dated views and every list. */
-private fun showsAdd(route: String): Boolean = route in Route.takesTasks || route.listId() != null
+private fun showsAdd(route: String): Boolean = route in Route.takesTasks || route.listShown(null) != null
 
 /** Whether [route] keeps room at its bottom for the + button: only while the button shows. */
 internal fun clearsAddButton(route: String, addBarOpen: Boolean): Boolean = showsAdd(route) && !addBarOpen
@@ -435,21 +459,20 @@ private class Screens(
     val settings: SettingsViewModel,
     val focus: FocusViewModel,
     val ctx: RowContext,
-    val upcoming: UpcomingState,
-    val calendar: CalendarState,
+    val upcoming: UpcomingTabState,
     val nav: Navigation,
 )
 
-/** The day the add bar files new tasks under: the picked day in Upcoming or the calendar. */
-private fun contextDate(route: String, upcoming: UpcomingState, calendar: CalendarState): LocalDate? = when (route) {
-    Route.UPCOMING -> upcoming.selected
-    Route.CALENDAR -> calendar.anchor
+/** The day the add bar's line starts with: today on Today, the picked day in Upcoming's view. */
+private fun contextDate(route: String, today: LocalDate, upcoming: UpcomingTabState): LocalDate? = when (route) {
+    Route.TODAY -> today
+    Route.UPCOMING -> upcoming.day
     else -> null
 }
 
 @Composable
 private fun RouteContent(route: String, s: Screens, padding: PaddingValues) {
-    val list = route.listId()
+    val list = route.listShown(rememberInbox(s.tasks)?.id)
     val focusTask = route.focusTaskId()
     when {
         list != null -> ListContent(s.tasks, list, s.ctx, padding)
@@ -466,13 +489,13 @@ private fun RouteContent(route: String, s: Screens, padding: PaddingValues) {
         )
 
         route == Route.TODAY -> TodayContent(s.tasks, s.ctx, padding) {
-            s.upcoming.home()
+            s.upcoming.list.follow(s.ctx.today.plusDays(1))
             s.nav.tab(Route.UPCOMING)
         }
 
-        route == Route.UPCOMING -> UpcomingContent(s.tasks, s.ctx, s.upcoming, padding)
+        route == Route.UPCOMING -> UpcomingTab(s.tasks, s.ctx, s.upcoming, padding)
 
-        route == Route.CALENDAR -> CalendarContent(s.tasks, s.ctx, s.calendar, padding)
+        route == Route.FOCUS -> FocusTab(s.focus, padding) { id -> s.tasks.setDone(listOf(id), done = true) }
 
         route == Route.LISTS -> ListsContent(s.tasks, padding) { s.nav.open(Route.list(it)) }
 
@@ -482,7 +505,6 @@ private fun RouteContent(route: String, s: Screens, padding: PaddingValues) {
             s.settings,
             padding,
             onHealth = { s.nav.open(Route.HEALTH) },
-            onFocusStats = { s.nav.open(Route.FOCUS_STATS) },
         )
 
         route == Route.HEALTH -> HealthScreen(s.settings, padding)
@@ -502,6 +524,7 @@ private fun BottomBars(
     route: String,
     showAdd: Boolean,
     picking: Boolean,
+    inboxName: String?,
     onTab: (String) -> Unit,
     nowFocusing: (@Composable () -> Unit)?,
     selecting: (@Composable () -> Unit)?,
@@ -532,7 +555,7 @@ private fun BottomBars(
         if (actions != null) {
             actions()
         } else if (route in Route.top && !raised) {
-            TabBar(route, onTab)
+            TabBar(route, inboxName, onTab)
         } else if (showAdd || focusing != null) {
             Spacer(Modifier.navigationBarsPadding())
         }
@@ -545,7 +568,7 @@ private fun FocusNotices(focus: FocusViewModel, host: SnackbarHostState) {
     val resources = LocalResources.current
     LaunchedEffect(focus) {
         focus.notices.collectLatest { notice ->
-            host.showSnackbar(
+            host.replaceWith(
                 Notice(resources.getString(notice.title), resources.getString(notice.detail), notice.icon),
             )
         }
@@ -553,43 +576,106 @@ private fun FocusNotices(focus: FocusViewModel, host: SnackbarHostState) {
 }
 
 @Composable
-private fun UndoSnackbars(tasks: TasksViewModel, host: SnackbarHostState) {
+private fun UndoSnackbars(tasks: TasksViewModel, host: SnackbarHostState, today: LocalDate) {
     val resources = LocalResources.current
+    val locale = LocalConfiguration.current.locales[0]
     val undoLabel = stringResource(R.string.action_undo)
+    val day by rememberUpdatedState(today)
     LaunchedEffect(tasks) {
         tasks.undo.collectLatest { event ->
-            val result = host.showSnackbar(Notice(event.text(resources), actionLabel = undoLabel))
+            val detail = event.where?.let { placeText(it, day, resources, locale) }
+            val result = host.replaceWith(Notice(event.text(resources), detail, actionLabel = undoLabel))
             if (result == SnackbarResult.ActionPerformed) event.undo()
         }
     }
 }
 
 /**
- * The words the add bar's line starts with on [route]: the open list's tag and the picked [contextDate].
- * The default list gets no tag, and tomorrow is left to the default-date pill where it would show anyway.
+ * Says where a task just added went, with View to go there, unless it shows on the screen in front
+ * already. A task typed on Today with its day taken out lands undated in the Inbox, and says so.
  */
 @Composable
-private fun rememberStartWords(tasks: TasksViewModel, route: String, contextDate: LocalDate?): String {
-    val now by tasks.now.collectAsStateWithLifecycle()
+private fun AddedNotices(
+    tasks: TasksViewModel,
+    host: SnackbarHostState,
+    route: String,
+    today: LocalDate,
+    inboxId: String?,
+    onView: (Placement) -> Unit,
+) {
+    val resources = LocalResources.current
+    val locale = LocalConfiguration.current.locales[0]
+    val viewLabel = stringResource(R.string.action_view)
+    val current by rememberUpdatedState(route)
+    val day by rememberUpdatedState(today)
+    val view by rememberUpdatedState(onView)
+    val inbox by rememberUpdatedState(inboxId)
+    LaunchedEffect(tasks) {
+        tasks.added.collectLatest { where ->
+            if (shows(current, where, day, inbox)) return@collectLatest
+            val message = resources.getString(R.string.placed_added, where.title)
+            val detail = placeText(where, day, resources, locale)
+            val notice = Notice(message, detail, actionLabel = viewLabel, tapActs = true)
+            if (host.replaceWith(notice) == SnackbarResult.ActionPerformed) view(where)
+        }
+    }
+}
+
+/** Whether a task placed at [where] shows on [route] as things stand. */
+internal fun shows(route: String, where: Placement, today: LocalDate, inboxId: String?): Boolean {
+    val date = where.date
+    return when (route) {
+        Route.TODAY -> date != null && date <= today
+        Route.UPCOMING -> date != null
+        else -> route.listShown(inboxId) == where.listId
+    }
+}
+
+/** "Fri 28 Nov · Work", "No date · Inbox", or the day alone when the list isn't known. */
+internal fun placeText(where: Placement, today: LocalDate, resources: Resources, locale: Locale): String {
+    val day = where.date?.let { dayLabel(it, today, resources, locale) } ?: resources.getString(R.string.task_no_date)
+    return if (where.listName.isEmpty()) day else resources.getString(R.string.placed_where, day, where.listName)
+}
+
+/** Goes to where a task was placed: its day in Today or Upcoming, or its list (the Inbox tab) when undated. */
+private fun showPlacement(
+    where: Placement,
+    today: LocalDate,
+    nav: Navigation,
+    upcoming: UpcomingTabState,
+    inboxId: String?,
+) {
+    val date = where.date
+    when {
+        date == null && where.listId == inboxId -> nav.tab(Route.INBOX)
+
+        date == null -> nav.tab(Route.LISTS).also { nav.open(Route.list(where.listId)) }
+
+        date <= today -> nav.tab(Route.TODAY)
+
+        else -> {
+            upcoming.list.follow(date)
+            upcoming.calendar.anchor = date
+            nav.tab(Route.UPCOMING)
+        }
+    }
+}
+
+/** What the add bar's chips start with on [route]: the [contextDate] and the open list, if it's not the Inbox. */
+@Composable
+private fun rememberPresets(tasks: TasksViewModel, route: String, contextDate: LocalDate?): AddPicks {
     val lists by tasks.lists.collectAsStateWithLifecycle()
-    val settings by tasks.settings.collectAsStateWithLifecycle()
-    val open = lists.firstOrNull { it.id == route.listId() }?.takeIf { !it.isDefault }
-    val today = now.toLocalDate()
-    val defaultDay = today.plusDays(1).takeIf { settings.undatedGetsTomorrow && open == null }
-    return startWords(open?.name, contextDate, today, defaultDay)
+    val open = lists.firstOrNull { it.id == route.listShown(null) }
+    return AddPicks(date = contextDate, listName = open?.name)
 }
 
 @Composable
-private fun AddBar(tasks: TasksViewModel, state: QuickAddState, route: String, contextDate: LocalDate?) {
+private fun AddBar(tasks: TasksViewModel, state: QuickAddState, route: String) {
     val now by tasks.now.collectAsStateWithLifecycle()
     val lists by tasks.lists.collectAsStateWithLifecycle()
-    val settings by tasks.settings.collectAsStateWithLifecycle()
-    val listId = route.listId()
+    val listId = route.listShown(rememberInbox(tasks)?.id)
     val parsed = remember(state.text, state.excluded, lists, now) { state.read(state.excluded.keys, tasks::parse) }
     val all = remember(state.text, lists, now) { state.read(emptySet(), tasks::parse) }
-    // A typed date switched off means "no date", so the default stays out while one is.
-    val defaultOff = state.defaultDateOff || switchedOffWhen(all, state.excluded.keys).isNotEmpty()
-    val preview = tasks.defaultDate(parsed, settings, listId, contextDate, off = false)
     val open = lists.firstOrNull { it.id == listId }
     val placeholder = open?.let {
         stringResource(
@@ -597,11 +683,15 @@ private fun AddBar(tasks: TasksViewModel, state: QuickAddState, route: String, c
             it.name,
         )
     } ?: stringResource(R.string.add_placeholder)
-    val target = parsed.listName ?: open?.name ?: lists.firstOrNull { it.isDefault }?.name.orEmpty()
+    // A typed tag decides the list, else the chip (the open list, or a pick), else the default list.
+    // A tag naming no list makes one.
+    val default = lists.firstOrNull { it.isDefault }?.name.orEmpty()
+    val newList = parsed.listName?.takeIf { parsed.newList }?.let { stringResource(R.string.add_new_list, it) }
+    val target = newList ?: parsed.listName ?: state.picks.listName ?: default
     QuickAddBar(
         state = state,
         parsed = parsed,
-        due = due(parsed, all, state.excluded.keys, preview, defaultOff),
+        due = due(parsed, all, state.excluded.keys),
         today = now.toLocalDate(),
         placeholder = placeholder,
         options = AddOptions(lists.map { it.name }, target),
@@ -609,9 +699,7 @@ private fun AddBar(tasks: TasksViewModel, state: QuickAddState, route: String, c
             // Parsed again from the field itself: a second Enter before recomposition must not add twice.
             val line = state.read(state.excluded.keys, tasks::parse)
             if (line.title.isNotBlank()) {
-                val off = state.defaultDateOff ||
-                    switchedOffWhen(state.read(emptySet(), tasks::parse), state.excluded.keys).isNotEmpty()
-                tasks.add(line, listId, tasks.defaultDate(line, settings, listId, contextDate, off))
+                tasks.add(line.withPicks(state.picks, now.toLocalDate()))
                 state.clear()
             }
         },
@@ -626,7 +714,7 @@ private fun AddBar(tasks: TasksViewModel, state: QuickAddState, route: String, c
 @Composable
 private fun TopBar(route: String, collapse: HeaderCollapse, tasks: TasksViewModel, nav: Navigation) {
     val lists by tasks.lists.collectAsStateWithLifecycle()
-    val list = route.listId()?.let { id -> lists.firstOrNull { it.id == id } }
+    val list = route.listShown(rememberInbox(tasks)?.id)?.let { id -> lists.firstOrNull { it.id == id } }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val top = route in Route.top
@@ -639,10 +727,12 @@ private fun TopBar(route: String, collapse: HeaderCollapse, tasks: TasksViewMode
         navigation = if (top) null else ({ BackButton(nav::back) }),
     ) {
         if (list != null) ListMenu(list, onRename = { renaming = true }) { deleting = true }
-        if (top) TopActions(nav::open)
+        if (top) TopActions(route, nav::open)
     }
     if (renaming && list != null) {
-        RenameDialog(list.name, onDismiss = { renaming = false }) { tasks.renameList(list.id, it) }
+        RenameDialog(list.name, { lists.isNameTaken(it, list.id) }, onDismiss = { renaming = false }) {
+            tasks.renameList(list.id, it)
+        }
     }
     if (deleting && list != null) {
         DeleteListDialog(list.name, onDismiss = { deleting = false }) {
@@ -655,7 +745,7 @@ private fun TopBar(route: String, collapse: HeaderCollapse, tasks: TasksViewMode
 /** The line under a large title: the long date on Today, "5 open" in a list, nothing elsewhere. */
 @Composable
 private fun subtitleOf(route: String, tasks: TasksViewModel): String? {
-    val listId = route.listId()
+    val listId = route.listShown(rememberInbox(tasks)?.id)
     return when {
         route == Route.TODAY -> {
             val now by tasks.now.collectAsStateWithLifecycle()
@@ -681,8 +771,13 @@ private fun BackButton(onBack: () -> Unit) {
 
 /** The icons at the right of a tab's header: search and settings. */
 @Composable
-private fun TopActions(onOpen: (String) -> Unit) {
+private fun TopActions(route: String, onOpen: (String) -> Unit) {
     val tint = MaterialTheme.tokens.ink
+    if (route == Route.FOCUS) {
+        IconButton(onClick = { onOpen(Route.FOCUS_STATS) }) {
+            Icon(AppIcons.Stats, stringResource(R.string.stats_title), tint = tint)
+        }
+    }
     IconButton(onClick = { onOpen(Route.SEARCH) }) {
         Icon(AppIcons.Search, stringResource(R.string.search_title), tint = tint)
     }
@@ -745,9 +840,9 @@ private fun DeleteListDialog(name: String, onDismiss: () -> Unit, onDelete: () -
 }
 
 private fun titleOf(route: String): Int = when (route) {
+    Route.INBOX -> R.string.inbox_title
     Route.TODAY -> R.string.today_title
     Route.UPCOMING -> R.string.upcoming_title
-    Route.CALENDAR -> R.string.calendar_title
     Route.LISTS -> R.string.lists_title
     Route.SEARCH -> R.string.search_title
     Route.SETTINGS -> R.string.settings_title
@@ -757,14 +852,28 @@ private fun titleOf(route: String): Int = when (route) {
 }
 
 @Composable
-private fun RenameDialog(current: String, onDismiss: () -> Unit, onRename: (String) -> Unit) {
+private fun RenameDialog(
+    current: String,
+    isTaken: (String) -> Boolean,
+    onDismiss: () -> Unit,
+    onRename: (String) -> Unit,
+) {
     var name by rememberSaveable { mutableStateOf(current) }
+    val taken = isTaken(name)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.list_rename)) },
-        text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                isError = taken,
+                supportingText = { if (taken) Text(stringResource(R.string.list_name_taken)) },
+            )
+        },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = {
+            TextButton(enabled = name.isNotBlank() && !taken, onClick = {
                 onRename(name)
                 onDismiss()
             }) { Text(stringResource(R.string.action_save)) }

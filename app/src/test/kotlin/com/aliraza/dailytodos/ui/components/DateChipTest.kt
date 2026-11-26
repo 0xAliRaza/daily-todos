@@ -1,9 +1,11 @@
 package com.aliraza.dailytodos.ui.components
 
+import android.content.Context
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.aliraza.dailytodos.core.model.ClockFormat
 import com.aliraza.dailytodos.core.parse.QuickAddInput
@@ -14,10 +16,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.util.Locale
 
-/** The add bar's Date chip shows the date and time read from the line, so a misread is one tap away. */
+/** The add bar's Date chip shows the date and time the task will get, so a misread is one tap away. */
 @RunWith(AndroidJUnit4::class)
 class DateChipTest {
 
@@ -27,38 +28,42 @@ class DateChipTest {
     // Saturday 21 November 2026.
     private val now = LocalDateTime.of(2026, 11, 21, 9, 0)
     private val today = now.toLocalDate()
-    private val tomorrowAtTen = DefaultDate(today.plusDays(1), LocalTime.of(10, 0))
 
     private fun parse(text: String, excluded: Set<IntRange> = emptySet()) =
-        QuickAddParser.parse(QuickAddInput(text, now, listNames = listOf("Daily", "Work"), excluded = excluded))
+        QuickAddParser.parse(QuickAddInput(text, now, listNames = listOf("Inbox", "Work"), excluded = excluded))
 
-    private fun dueOf(text: String, excluded: Set<IntRange> = emptySet()): Due? {
-        val parsed = parse(text, excluded)
-        val default = tomorrowAtTen.takeIf { parsed.date == null }
-        return due(parsed, parse(text), excluded, default, defaultOff = false)
-    }
+    private val resources = ApplicationProvider.getApplicationContext<Context>().resources
 
-    private fun label(text: String, excluded: Set<IntRange> = emptySet()) =
-        dateChipLabel(dueOf(text, excluded), today, ClockFormat.H12, Locale.US)
+    private fun dueOf(text: String, excluded: Set<IntRange> = emptySet()): Due? =
+        due(parse(text, excluded), parse(text), excluded)
+
+    private fun label(text: String, excluded: Set<IntRange> = emptySet(), clock: ClockFormat = ClockFormat.H12) =
+        parse(text, excluded).let { dateChipLabel(it.date, it.time, today, clock, resources, Locale.US) }
 
     @Test
     fun aTypedDateAndTimeShowAsTheyWereRead() {
-        assertEquals("Fri 27 Nov, 8:00 PM", label("Book flights friday 8pm p2 #work"))
+        assertEquals("Friday, 8:00 PM", label("Book flights friday 8pm p2 #work"))
     }
 
     @Test
     fun aTypedDateAloneShowsTheDay() {
-        assertEquals("Fri 27 Nov", label("Book flights friday"))
+        assertEquals("Friday", label("Book flights friday"))
+    }
+
+    @Test
+    fun todayAndTomorrowAreNamed() {
+        assertEquals("Today", label("Book flights today"))
+        assertEquals("Tomorrow, 4:00 PM", label("Book flights tomorrow 4pm"))
+        assertEquals("Mon, 28 Dec", label("Book flights 28 dec"))
     }
 
     @Test
     fun theClockFormatIsFollowed() {
-        val label = dateChipLabel(dueOf("Book flights friday 8pm"), today, ClockFormat.H24, Locale.US)
-        assertEquals("Fri 27 Nov, 20:00", label)
+        assertEquals("Friday, 20:00", label("Book flights friday 8pm", clock = ClockFormat.H24))
     }
 
     @Test
-    fun theDefaultDateLeavesTheChipToItsOwnChip() {
+    fun noTypedDateLeavesTheChipEmpty() {
         assertNull(label("Book flights"))
     }
 
@@ -83,10 +88,10 @@ class DateChipTest {
                 due = dueOf(state.text),
                 today = today,
                 placeholder = "Add a task",
-                options = AddOptions(listOf("Daily"), "Daily"),
+                options = AddOptions(listOf("Inbox"), "Inbox"),
                 onSubmit = {},
             )
         }
-        compose.onNodeWithText("Fri 27 Nov, 8:00 PM").assertExists()
+        compose.onNodeWithText("Friday, 8:00 PM").assertExists()
     }
 }

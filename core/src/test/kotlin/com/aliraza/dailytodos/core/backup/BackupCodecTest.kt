@@ -7,6 +7,7 @@ import com.aliraza.dailytodos.core.model.FiredBy
 import com.aliraza.dailytodos.core.model.HeadsUp
 import com.aliraza.dailytodos.core.model.Priority
 import com.aliraza.dailytodos.core.model.ReminderLogEntry
+import com.aliraza.dailytodos.core.model.Repeat
 import com.aliraza.dailytodos.core.model.Settings
 import com.aliraza.dailytodos.core.model.Subtask
 import com.aliraza.dailytodos.core.model.Task
@@ -15,13 +16,16 @@ import com.aliraza.dailytodos.core.model.ThemeMode
 import com.aliraza.dailytodos.core.model.TimerSignal
 import com.aliraza.dailytodos.core.model.WeekStart
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -34,7 +38,6 @@ class BackupCodecTest {
     private val sample = BackupContent(
         settings = Settings(
             defaultReminderTime = LocalTime.of(8, 30),
-            undatedGetsTomorrow = false,
             headsUp = HeadsUp.THIRTY,
             overdueReminderTime = LocalTime.of(7, 0),
             dndOverride = true,
@@ -75,6 +78,17 @@ class BackupCodecTest {
                 title = "Milk",
                 createdAt = Instant.parse("2026-11-18T09:01:00Z"),
                 updatedAt = Instant.parse("2026-11-18T09:01:00Z"),
+            ),
+            Task(
+                id = "t3",
+                listId = "default",
+                title = "Water the plants",
+                dueDate = LocalDate.of(2026, 11, 23),
+                dueTime = LocalTime.of(8, 0),
+                repeat = Repeat.Weekly(2, setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)),
+                position = 4,
+                createdAt = Instant.parse("2026-11-18T09:02:00Z"),
+                updatedAt = Instant.parse("2026-11-18T09:02:00Z"),
             ),
         ),
         subtasks = listOf(Subtask("s1", "t1", "Find account number", true, 0)),
@@ -128,7 +142,8 @@ class BackupCodecTest {
     fun fileIsReadableJsonWithItsFormatAndVersion() {
         val root = json.parseToJsonElement(valid()).jsonObject
         assertEquals(JsonPrimitive("daily-todos-backup"), root["format"])
-        assertEquals(JsonPrimitive(2), root["version"])
+        assertEquals(JsonPrimitive(3), root["version"])
+        assertTrue(valid().contains("\"repeat\": \"w/2/MO,WE\""))
         assertTrue(valid().contains("\"dueTime\": \"16:00\""))
         assertTrue(valid().contains("\"dueDate\": \"2026-11-19\""))
     }
@@ -147,23 +162,87 @@ class BackupCodecTest {
         assertRejected(RejectReason.NOT_A_BACKUP, edited { JsonObject(it + ("format" to JsonPrimitive("other"))) })
     }
 
+    /** What a file from before version 3 holds: the sample without repeats, which those files lack. */
+    private val sampleWithoutRepeats = sample.copy(tasks = sample.tasks.map { it.copy(repeat = null) })
+
+    /**
+     * The sample as version [version] wrote it: settings carry the "undated tasks get tomorrow" switch and
+     * tasks have no repeat. [settings] adds what else that version's settings held.
+     */
+    private fun beforeVersionThree(version: Int, settings: Map<String, JsonPrimitive> = emptyMap()): String =
+        edited { root ->
+            val old = root.getValue("settings").jsonObject + ("undatedGetsTomorrow" to JsonPrimitive(false)) + settings
+            val tasks = root.getValue("tasks").jsonArray.map { JsonObject(it.jsonObject - "repeat") }
+            JsonObject(
+                root + mapOf(
+                    "version" to JsonPrimitive(version),
+                    "settings" to JsonObject(old),
+                    "tasks" to JsonArray(tasks),
+                ),
+            )
+        }
+
     /** A version 1 file, as 0.1 builds before focus sessions wrote it: a "breaks" switch, no sessions. */
-    private fun versionOne(): String = edited { root ->
-        val settings = root.getValue("settings").jsonObject
-        JsonObject(
-            root - "focusSessions" + mapOf(
-                "version" to JsonPrimitive(1),
-                "settings" to JsonObject(settings + ("breaksEnabled" to JsonPrimitive(false))),
-            ),
-        )
+    private fun versionOne(): String {
+        val file = beforeVersionThree(1, mapOf("breaksEnabled" to JsonPrimitive(false)))
+        val root = json.parseToJsonElement(file).jsonObject
+        return json.encodeToString(JsonObject.serializer(), JsonObject(root - "focusSessions"))
     }
 
     @Test
     fun aVersionOneFileStillImports() {
         assertEquals(
-            BackupReadResult.Accepted(sample.copy(focusSessions = emptyList())),
+            BackupReadResult.Accepted(sampleWithoutRepeats.copy(focusSessions = emptyList())),
             BackupCodec.decode(versionOne()),
         )
+    }
+
+    /** Version 3 dropped the "undated tasks get tomorrow" switch; a version 2 file still imports. */
+    @Test
+    fun aVersionTwoFileWithTheUndatedSwitchStillImports() {
+        assertEquals(BackupReadResult.Accepted(sampleWithoutRepeats), BackupCodec.decode(beforeVersionThree(2)))
+    }
+
+    /** The switch is gone from version 3 on: a current file that still has it is not one this app wrote. */
+    @Test
+    fun aVersionThreeFileWithTheUndatedSwitchIsRefused() {
+        val stale = edited { root ->
+            val settings = root.getValue("settings").jsonObject
+            JsonObject(root + ("settings" to JsonObject(settings + ("undatedGetsTomorrow" to JsonPrimitive(true)))))
+        }
+        assertRejected(RejectReason.MALFORMED, stale)
+    }
+
+    @Test
+    fun aTaskWithoutARepeatFieldNeverRepeats() {
+        val older = edited { root ->
+            val tasks = root.getValue("tasks").jsonArray.map { JsonObject(it.jsonObject - "repeat") }
+            JsonObject(root + ("tasks" to JsonArray(tasks)))
+        }
+        assertEquals(BackupReadResult.Accepted(sampleWithoutRepeats), BackupCodec.decode(older))
+    }
+
+    @Test
+    fun refusesRepeatsThisAppNeverWrites() {
+        val hostile = listOf(
+            "",
+            " ",
+            "d/0",
+            "d/366",
+            "d/01",
+            " d/1",
+            "d/1\u0000",
+            "w/1/MO,MO",
+            "w/1/",
+            "m/1/32",
+            "y/1/02-30",
+            "every day",
+            "w/1/" + "MO,".repeat(Limits.MAX_REPEAT_LENGTH),
+            "x".repeat(100_000),
+        )
+        hostile.forEach { repeat ->
+            assertRejected(RejectReason.INVALID, file { f -> f.copy(tasks = f.tasks.map { it.copy(repeat = repeat) }) })
+        }
     }
 
     /** A version 2 file written before the fourth timer chip: no custom lengths in its settings. */
@@ -250,7 +329,8 @@ class BackupCodecTest {
 
     @Test
     fun refusesOtherVersions() {
-        assertRejected(RejectReason.NEWER_VERSION, edited { JsonObject(it + ("version" to JsonPrimitive(3))) })
+        val newer = JsonPrimitive(BackupCodec.VERSION + 1)
+        assertRejected(RejectReason.NEWER_VERSION, edited { JsonObject(it + ("version" to newer)) })
         assertRejected(RejectReason.INVALID, edited { JsonObject(it + ("version" to JsonPrimitive(0))) })
         assertRejected(RejectReason.MALFORMED, edited { JsonObject(it - "version") })
     }

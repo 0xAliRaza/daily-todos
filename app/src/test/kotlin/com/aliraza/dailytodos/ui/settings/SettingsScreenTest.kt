@@ -25,7 +25,6 @@ import com.aliraza.dailytodos.core.model.FiredBy
 import com.aliraza.dailytodos.core.model.NewTask
 import com.aliraza.dailytodos.core.model.ThemeMode
 import com.aliraza.dailytodos.data.BackupRepository
-import com.aliraza.dailytodos.data.ListRepository
 import com.aliraza.dailytodos.data.SettingsRepository
 import com.aliraza.dailytodos.data.TaskRepository
 import com.aliraza.dailytodos.data.db.AppDatabase
@@ -53,7 +52,6 @@ class SettingsScreenTest {
 
     private val clock = MutableClock(Instant.parse("2026-11-18T11:00:00Z"), ZoneId.of("Europe/Zurich"))
     private val db = AppDatabase.inMemory(ApplicationProvider.getApplicationContext())
-    private val lists = ListRepository(db.lists(), clock)
     private val viewModels = TestViewModels()
 
     private fun viewModel(): SettingsViewModel {
@@ -63,7 +61,6 @@ class SettingsScreenTest {
                 settings,
                 BackupRepository(db, settings, clock) {},
                 TaskRepository(db, clock, settings) {},
-                lists,
                 db.reminderLog(),
                 clock,
                 testReminder = {},
@@ -87,17 +84,6 @@ class SettingsScreenTest {
     private fun waitForText(text: String) =
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
-    @Test
-    fun theTomorrowRowNamesTheDefaultListAsItIsNow() {
-        val vm = viewModel()
-        compose.setContent { SettingsScreen(vm, PaddingValues(), onHealth = {}, onFocusStats = {}) }
-        waitForText("New Daily tasks get tomorrow")
-
-        runBlocking { lists.rename(AppDatabase.DEFAULT_LIST_ID, "Home") }
-
-        waitForText("New Home tasks get tomorrow")
-    }
-
     /** Passes the exact alarm and battery checks, and the notifications check when [notifications]. */
     private fun passChecks(notifications: Boolean) {
         val app: Application = ApplicationProvider.getApplicationContext()
@@ -110,7 +96,7 @@ class SettingsScreenTest {
     fun reminderHealthSaysAllSetWhenEveryCheckPasses() {
         passChecks(notifications = true)
         val vm = viewModel()
-        compose.setContent { SettingsScreen(vm, PaddingValues(), onHealth = {}, onFocusStats = {}) }
+        compose.setContent { SettingsScreen(vm, PaddingValues(), onHealth = {}) }
         waitForText("All set")
     }
 
@@ -118,12 +104,12 @@ class SettingsScreenTest {
     fun reminderHealthCountsWhatIsLeftToFix() {
         passChecks(notifications = false)
         val vm = viewModel()
-        compose.setContent { SettingsScreen(vm, PaddingValues(), onHealth = {}, onFocusStats = {}) }
+        compose.setContent { SettingsScreen(vm, PaddingValues(), onHealth = {}) }
         waitForText("1 thing to fix")
     }
 
     private fun showSettings(vm: SettingsViewModel) =
-        compose.setContent { SettingsScreen(vm, PaddingValues(), onHealth = {}, onFocusStats = {}) }
+        compose.setContent { SettingsScreen(vm, PaddingValues(), onHealth = {}) }
 
     @Test
     fun weekStartOffersPhoneMondayAndSundayWithThePhonesDayInTheHint() {

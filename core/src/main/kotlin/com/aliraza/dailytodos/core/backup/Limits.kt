@@ -15,4 +15,7 @@ object Limits {
     const val MAX_NAME_LENGTH = 200
     const val MAX_TITLE_LENGTH = 2_000
     const val MAX_NOTES_LENGTH = 50_000
+
+    /** Longer than any repeat the app writes ("w/365/MO,TU,WE,TH,FR,SA,SU" is 26). */
+    const val MAX_REPEAT_LENGTH = 32
 }

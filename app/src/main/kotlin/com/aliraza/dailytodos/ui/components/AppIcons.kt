@@ -15,6 +15,10 @@ import androidx.compose.ui.unit.dp
  * carries no icon library; the shapes are the design boards' own.
  */
 object AppIcons {
+    /** The Inbox's tray: a box with slanted upper sides. */
+    private const val TRAY = "M4 13.5l2.2-6.6A2 2 0 0 1 8.1 5.5h7.8a2 2 0 0 1 1.9 1.4l2.2 6.6V18a2 2 0 0 1-2 2H6" +
+        "a2 2 0 0 1-2-2z"
+
     val Add = icon("Add", stroke("M12 5v14M5 12h14"))
     val Close = icon("Close", stroke("M7 7l10 10M17 7L7 17"))
     val Check = icon("Check", stroke("M5 12.5l4.5 4.5L19 7.5"))
@@ -73,6 +77,11 @@ object AppIcons {
         ),
         stroke("M4 10h16M8.5 3.5v4M15.5 3.5v4M8.5 15h6.5M12.8 12.8L15 15l-2.2 2.2"),
     )
+    val Inbox = icon(
+        "Inbox",
+        stroke(TRAY),
+        stroke("M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20"),
+    )
     val Lists = icon("Lists", stroke("M9.5 7h10M9.5 12h10M9.5 17h10M4.5 7h.5M4.5 12h.5M4.5 17h.5"))
     val More = icon("More", stroke("M12 5.5h.01M12 12h.01M12 18.5h.01", width = 3f))
     val Search = icon("Search", stroke("M4.5,11a6.5,6.5 0 1,0 13,0a6.5,6.5 0 1,0 -13,0z"), stroke("M16 16l4.5 4.5"))
@@ -121,15 +130,15 @@ object AppIcons {
         "Cup",
         stroke("M5 9.5h11V15a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 11.5h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5V6M12 3.5V6"),
     )
-    val CalendarGrid = icon(
-        "CalendarGrid",
-        stroke(
-            "M6.5,5.5h11a2.5,2.5 0 0,1 2.5,2.5v10a2.5,2.5 0 0,1 -2.5,2.5h-11a2.5,2.5 0 0,1" +
-                " -2.5,-2.5v-10a2.5,2.5 0 0,1 2.5,-2.5z",
-        ),
-        stroke("M4 10h16M8.5 3.5v4M15.5 3.5v4"),
-        stroke("M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01", width = 2.6f),
+
+    /** Two arrows chasing each other round: a repeating task. */
+    val Repeat = icon(
+        "Repeat",
+        stroke("M16.5 3l3 3-3 3M4.5 11.5V10a4 4 0 0 1 4-4h11M7.5 21l-3-3 3-3M19.5 12.5V14a4 4 0 0 1-4 4h-11"),
     )
+
+    /** Three bars of a chart, for focus stats. */
+    val Stats = icon("Stats", stroke("M6 19v-6M12 19V6M18 19v-9"), stroke("M4 21h16"))
 
     /** Minus, for a stepper. */
     val Remove = icon("Remove", stroke("M5 12h14"))
@@ -166,12 +175,13 @@ object AppIcons {
     )
 
     /** A tab's icon. */
-    enum class Tab { TODAY, UPCOMING, CALENDAR, LISTS }
+    enum class Tab { INBOX, TODAY, UPCOMING, FOCUS, LISTS }
 
     fun tab(tab: Tab): ImageVector = when (tab) {
+        Tab.INBOX -> Inbox
         Tab.TODAY -> Today
         Tab.UPCOMING -> Upcoming
-        Tab.CALENDAR -> CalendarGrid
+        Tab.FOCUS -> Timer
         Tab.LISTS -> Lists
     }
 
@@ -184,6 +194,11 @@ object AppIcons {
             " 18.5v-11A2.5 2.5 0 0 1 6.5 5z"
         val rings = "M8.5 3v3.5M15.5 3v3.5"
         val parts = when (tab) {
+            Tab.INBOX -> listOf(
+                fill(TRAY, ink),
+                stroke("M5 13.5h3.5l1.5 2.5h4l1.5-2.5H19", color = knock),
+            )
+
             Tab.TODAY -> listOf(
                 fill(body, ink),
                 stroke(rings, color = ink),
@@ -200,10 +215,10 @@ object AppIcons {
                 stroke("M8.5 15h6.5M12.8 12.8L15 15l-2.2 2.2", color = knock),
             )
 
-            Tab.CALENDAR -> listOf(
-                fill(body, ink),
-                stroke(rings, color = ink),
-                stroke("M8 13h.01M12 13h.01M16 13h.01M8 16.5h.01M12 16.5h.01", width = 2.8f, color = knock),
+            Tab.FOCUS -> listOf(
+                fill("M4.5,13.5a7.5,7.5 0 1,0 15,0a7.5,7.5 0 1,0 -15,0z", ink),
+                stroke("M9.5 3h5", color = ink),
+                stroke("M12 13.5V10", color = knock),
             )
 
             Tab.LISTS -> listOf(

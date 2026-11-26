@@ -171,7 +171,7 @@ class FocusEngineTest {
     fun completingTheTaskStopsItsTimerQuietlyAndKeepsTheTimeSpent() = runTest {
         timers.start(taskId)
         clock.now = minutes(12)
-        tasks.setCompleted(listOf(taskId), completed = true)
+        tasks.completions.complete(listOf(taskId))
         assertEquals(FocusTimer.Idle, timers.current())
         assertNull(alarm.armedAt)
         assertTrue(signals.alerts.isEmpty())

@@ -32,17 +32,35 @@ internal object TimeMatchers {
         Matcher(::clockTime),
     )
 
+    /** "tonight": today at 20:00, or at the clock time right after it ("tonight 10pm"). */
     private fun tonight(ctx: ParseContext, index: Int): Candidate? {
         val token = ctx.tokens[index]
         if (token.word != Vocabulary.TONIGHT || (index > 0 && token.isCapitalised)) return null
-        return Candidate(SpanKind.DATE_TIME, index, index + 1, ctx.today, TimeValue.Exact(Vocabulary.tonightTime))
+        return todayAt(ctx, index, index + 1, Vocabulary.tonightTime)
     }
 
-    /** "this evening" means today in the evening. */
+    /** "this evening" means today in the evening, or at the clock time right after it. */
     private fun thisDayPart(ctx: ParseContext, index: Int): Candidate? {
         if (ctx.word(index) != "this") return null
         val time = Vocabulary.dayParts[ctx.word(index + 1)] ?: return null
-        return Candidate(SpanKind.DATE_TIME, index, index + 2, ctx.today, TimeValue.Exact(time))
+        return todayAt(ctx, index, index + 2, time)
+    }
+
+    /**
+     * Today at [part]'s usual time, the words running from [start] to [end]. A clock time right after
+     * them wins and is taken with them, read in that part of the day ("tonight at 9" is 21:00). Its time
+     * gives way to a clock time typed before it too ("10pm tonight"), so the day part only says the day.
+     */
+    private fun todayAt(ctx: ParseContext, start: Int, end: Int, part: LocalTime): Candidate {
+        val clock = readClock(ctx, end)
+        return Candidate(
+            SpanKind.DATE_TIME,
+            start,
+            clock?.first ?: end,
+            ctx.today,
+            clock?.let { settle(it.second, part) } ?: TimeValue.Exact(part),
+            timeYields = clock == null,
+        )
     }
 
     /** "in 30 minutes", "in 2 hours": an exact moment from now, to the minute. */

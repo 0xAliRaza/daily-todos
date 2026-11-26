@@ -18,7 +18,7 @@ import com.aliraza.dailytodos.core.model.TaskList
         TimerStateEntity::class,
         FocusSessionEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -53,8 +53,8 @@ abstract class AppDatabase : RoomDatabase() {
     }
 
     /**
-     * First run: the default "Daily" list. The settings row is written on the first change; until then
-     * a missing row means every setting is at its default.
+     * First run: the default list, named [TaskList.DEFAULT_NAME]. The settings row is written on the first
+     * change; until then a missing row means every setting is at its default.
      */
     private object SeedCallback : Callback() {
         override fun onCreate(db: SupportSQLiteDatabase) {

@@ -78,5 +78,40 @@ object Migrations {
         }
     }
 
-    val ALL = arrayOf(V1_TO_V2, V2_TO_V3, V3_TO_V4, V4_TO_V5, V5_TO_V6)
+    /**
+     * Version 7: repeating tasks and the Inbox. Tasks gain a nullable repeat; the "undated tasks get
+     * tomorrow" switch leaves settings, which SQLite before Android 12 can only do by rebuilding the table;
+     * and the default list is renamed from "Daily" to "Inbox", unless the user already gave it a name.
+     */
+    val V6_TO_V7 = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `tasks` ADD COLUMN `repeat` TEXT")
+            dropUndatedGetsTomorrow(db)
+            db.execSQL("UPDATE `lists` SET `name` = 'Inbox' WHERE `is_default` = 1 AND `name` = 'Daily'")
+        }
+
+        private fun dropUndatedGetsTomorrow(db: SupportSQLiteDatabase) {
+            val kept = "`id`, `default_reminder_time`, `date_only_gets_reminder`, `heads_up_minutes`, " +
+                "`overdue_reminders`, `overdue_reminder_time`, `dnd_override`, `focus_minutes`, `break_minutes`, " +
+                "`focus_custom_minutes`, `break_custom_minutes`, `timer_signal`, `theme`, `accent`, " +
+                "`black_background`, `clock_format`, `week_start`, `haptics`, `keep_screen_on`, `last_backup_at`"
+            db.execSQL(
+                "CREATE TABLE `settings_new` (`id` INTEGER NOT NULL, `default_reminder_time` TEXT NOT NULL, " +
+                    "`date_only_gets_reminder` INTEGER NOT NULL, `heads_up_minutes` INTEGER NOT NULL, " +
+                    "`overdue_reminders` INTEGER NOT NULL, `overdue_reminder_time` TEXT NOT NULL, " +
+                    "`dnd_override` INTEGER NOT NULL, `focus_minutes` INTEGER NOT NULL, " +
+                    "`break_minutes` INTEGER NOT NULL, `focus_custom_minutes` INTEGER NOT NULL DEFAULT 90, " +
+                    "`break_custom_minutes` INTEGER NOT NULL DEFAULT 20, `timer_signal` TEXT NOT NULL, " +
+                    "`theme` TEXT NOT NULL, `accent` TEXT NOT NULL DEFAULT 'INK_BLUE', " +
+                    "`black_background` INTEGER NOT NULL DEFAULT 0, `clock_format` TEXT NOT NULL DEFAULT 'H12', " +
+                    "`week_start` TEXT NOT NULL DEFAULT 'PHONE', `haptics` INTEGER NOT NULL DEFAULT 1, " +
+                    "`keep_screen_on` INTEGER NOT NULL DEFAULT 0, `last_backup_at` INTEGER, PRIMARY KEY(`id`))",
+            )
+            db.execSQL("INSERT INTO `settings_new` ($kept) SELECT $kept FROM `settings`")
+            db.execSQL("DROP TABLE `settings`")
+            db.execSQL("ALTER TABLE `settings_new` RENAME TO `settings`")
+        }
+    }
+
+    val ALL = arrayOf(V1_TO_V2, V2_TO_V3, V3_TO_V4, V4_TO_V5, V5_TO_V6, V6_TO_V7)
 }

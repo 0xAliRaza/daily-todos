@@ -26,7 +26,7 @@ class ReminderTextTest {
         kind: ReminderKind,
         dueDate: LocalDate = today,
         dueTime: LocalTime? = LocalTime.of(16, 0),
-        listName: String? = "Daily",
+        listName: String? = "Inbox",
         clockFormat: ClockFormat = ClockFormat.H12,
     ) = ReminderContent("a", "Call bank", Instant.EPOCH, kind, dueDate, dueTime, listName, clockFormat)
 
@@ -36,7 +36,7 @@ class ReminderTextTest {
     @Test
     fun dueTodaySaysTodayTheTimeAndTheList() {
         val body = body(content(ReminderKind.DUE))
-        assertEquals("Today 4:00 PM · Daily", body.text)
+        assertEquals("Today 4:00 PM · Inbox", body.text)
         assertNull(body.emphasis)
     }
 
@@ -49,33 +49,33 @@ class ReminderTextTest {
     @Test
     fun aHeadsUpRoundsUpAndSaysAnHourAsHours() {
         val half = content(ReminderKind.HEADS_UP, dueTime = LocalTime.of(11, 30))
-        assertEquals("In 10 min · 11:30 AM · Daily", body(half, now.plusSeconds(30)).text)
+        assertEquals("In 10 min · 11:30 AM · Inbox", body(half, now.plusSeconds(30)).text)
         val hour = content(ReminderKind.HEADS_UP, dueTime = LocalTime.of(12, 20))
-        assertEquals("In 1 h · 12:20 PM · Daily", body(hour).text)
+        assertEquals("In 1 h · 12:20 PM · Inbox", body(hour).text)
     }
 
     @Test
     fun overdueLeadsWithTheWordAndNamesTheDueDay() {
         val body = body(content(ReminderKind.OVERDUE, dueDate = today.minusDays(1), dueTime = LocalTime.of(9, 0)))
-        assertEquals("Overdue · Tue 9:00 AM · Daily", body.text)
+        assertEquals("Overdue · Tue 9:00 AM · Inbox", body.text)
         assertEquals(0 until "Overdue".length, body.emphasis)
     }
 
     @Test
     fun overdueByMoreThanAWeekNamesTheDate() {
         val body = body(content(ReminderKind.OVERDUE, dueDate = LocalDate.of(2026, 11, 2), dueTime = null))
-        assertEquals("Overdue · 2 Nov · Daily", body.text)
+        assertEquals("Overdue · 2 Nov · Inbox", body.text)
     }
 
     @Test
     fun aTaskWithoutATimeLeavesTheTimeOut() {
-        assertEquals("Today · Daily", body(content(ReminderKind.DUE, dueTime = null)).text)
+        assertEquals("Today · Inbox", body(content(ReminderKind.DUE, dueTime = null)).text)
     }
 
     @Test
     fun aTaskOnALaterDayNamesTheDay() {
-        assertEquals("Tomorrow 4:00 PM · Daily", body(content(ReminderKind.DUE, dueDate = today.plusDays(1))).text)
-        assertEquals("Fri 4:00 PM · Daily", body(content(ReminderKind.DUE, dueDate = today.plusDays(2))).text)
+        assertEquals("Tomorrow 4:00 PM · Inbox", body(content(ReminderKind.DUE, dueDate = today.plusDays(1))).text)
+        assertEquals("Fri 4:00 PM · Inbox", body(content(ReminderKind.DUE, dueDate = today.plusDays(2))).text)
     }
 
     @Test

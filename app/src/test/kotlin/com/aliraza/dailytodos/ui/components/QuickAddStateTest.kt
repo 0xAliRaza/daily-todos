@@ -11,7 +11,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
-import java.time.LocalTime
 
 class QuickAddStateTest {
 
@@ -97,55 +96,25 @@ class QuickAddStateTest {
 class DuePillTest {
 
     private val friday = LocalDate.of(2026, 11, 20)
-    private val tomorrow = LocalDate.of(2026, 11, 19)
     private val word = 10..15
     private val read = ParseResult("Call bank", date = friday, spans = listOf(Span(SpanKind.DATE, word)))
     private val plain = ParseResult("Call bank friday")
-    private val default = DefaultDate(tomorrow, LocalTime.of(10, 0))
 
     @Test
-    fun aTypedDateWinsOverTheDefault() {
-        assertEquals(Due(friday, null, on = true, words = listOf(word)), due(read, read, emptySet(), default, false))
+    fun aTypedDateIsShownOn() {
+        assertEquals(Due(friday, null, on = true, words = listOf(word)), due(read, read, emptySet()))
     }
 
     @Test
-    fun aTypedDateSwitchedOffStaysShownGreyedAndKeepsTheDefaultOut() {
+    fun aTypedDateSwitchedOffStaysShownGreyed() {
         val excluded = setOf(word)
         assertEquals(listOf(word), switchedOffWhen(read, excluded))
-        assertEquals(Due(friday, null, on = false, words = listOf(word)), due(plain, read, excluded, default, false))
+        assertEquals(Due(friday, null, on = false, words = listOf(word)), due(plain, read, excluded))
     }
 
     @Test
-    fun theDefaultDateStaysShownWhenSwitchedOff() {
-        assertEquals(
-            Due(tomorrow, default.time, on = true, words = emptyList()),
-            due(plain, plain, emptySet(), default, false),
-        )
-        assertEquals(
-            Due(tomorrow, default.time, on = false, words = emptyList()),
-            due(plain, plain, emptySet(), default, true),
-        )
-    }
-
-    @Test
-    fun noDateAndNoDefaultShowsNoPill() {
-        assertNull(due(plain, plain, emptySet(), null, false))
-    }
-
-    @Test
-    fun togglingThePillSwitchesTheDefaultDateOffAndBackOn() {
-        val state = QuickAddState().apply { edit(TextFieldValue("Call bank", TextRange(9))) }
-        state.toggleDefaultDate()
-        assertTrue(state.defaultDateOff)
-        state.toggleDefaultDate()
-        assertFalse(state.defaultDateOff)
-    }
-
-    @Test
-    fun onlyTheDefaultDateGetsThePill() {
-        assertFalse(due(read, read, emptySet(), default, false)!!.isDefault)
-        assertFalse(due(plain, read, setOf(word), default, false)!!.isDefault)
-        assertTrue(due(plain, plain, emptySet(), default, false)!!.isDefault)
+    fun noTypedDateMeansNoDueDate() {
+        assertNull(due(plain, plain, emptySet()))
     }
 
     @Test

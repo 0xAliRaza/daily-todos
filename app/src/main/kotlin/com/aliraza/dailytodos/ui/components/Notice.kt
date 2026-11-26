@@ -14,10 +14,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,7 +38,8 @@ import com.aliraza.dailytodos.ui.theme.tokens
 
 /**
  * What the app's snackbar shows: a [message], an optional quieter [detail] line under it, an optional
- * [icon] in a round badge, and an optional action such as Undo.
+ * [icon] in a round badge, and an optional action such as Undo. With [tapActs] a tap anywhere on it does
+ * the action too; only for one that goes somewhere (View), never for one that changes data (Undo).
  */
 class Notice(
     override val message: String,
@@ -39,8 +47,33 @@ class Notice(
     val icon: ImageVector? = null,
     override val actionLabel: String? = null,
     override val duration: SnackbarDuration = SnackbarDuration.Short,
+    val tapActs: Boolean = false,
 ) : SnackbarVisuals {
     override val withDismissAction: Boolean = false
+}
+
+/**
+ * Shows [notice] in place of whatever notice is up, the way platform snackbars behave: a newer message
+ * replaces the older one instead of waiting behind it.
+ */
+suspend fun SnackbarHostState.replaceWith(notice: Notice): SnackbarResult {
+    currentSnackbarData?.dismiss()
+    return showSnackbar(notice)
+}
+
+/**
+ * [NoticeCard] that a sideways swipe in either direction dismisses. Keyed on [data] so the next notice
+ * starts centred again.
+ */
+@Composable
+fun SwipeableNotice(data: SnackbarData) {
+    key(data) {
+        val state = rememberSwipeToDismissBoxState()
+        LaunchedEffect(state.currentValue) {
+            if (state.currentValue != SwipeToDismissBoxValue.Settled) data.dismiss()
+        }
+        SwipeToDismissBox(state, backgroundContent = {}) { NoticeCard(data) }
+    }
 }
 
 /**
@@ -52,6 +85,9 @@ fun NoticeCard(data: SnackbarData) {
     val visuals = data.visuals
     val notice = visuals as? Notice
     val tokens = MaterialTheme.tokens
+    val tap = Modifier.clickable(
+        onClick = data::performAction,
+    ).takeIf { notice?.tapActs == true && visuals.actionLabel != null }
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = tokens.inverse,
@@ -60,7 +96,7 @@ fun NoticeCard(data: SnackbarData) {
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp).widthIn(max = 560.dp),
     ) {
         Row(
-            Modifier.heightIn(min = 52.dp).padding(start = 16.dp, end = 6.dp),
+            (tap ?: Modifier).heightIn(min = 52.dp).padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {

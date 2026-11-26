@@ -26,8 +26,8 @@
     <!-- Upcoming -->
     <string name="upcoming_this_week">This week</string>
     <string name="upcoming_later">Later</string>
-    <string name="upcoming_free_day">%1$s · nothing planned</string>
-    <string name="upcoming_free_run">%1$s – %2$s · nothing planned</string>
+    <string name="upcoming_free_day">Nothing planned for %1$s</string>
+    <string name="upcoming_free_run">Nothing planned from %1$s to %2$s</string>
     <string name="upcoming_pick_day">Pick this day</string>
 
     <!-- A list -->
@@ -38,4 +38,27 @@
         <item quantity="one">%1$d open</item>
         <item quantity="other">%1$d open</item>
     </plurals>
+    <!-- Repeating tasks: the row, the sheet's Repeat row and the add bar's chip -->
+    <string name="repeat_title">Repeat</string>
+    <string name="repeat_never">Never</string>
+    <string name="repeat_daily">Every day</string>
+    <plurals name="repeat_days">
+        <item quantity="one">Every day</item>
+        <item quantity="other">Every %1$d days</item>
+    </plurals>
+    <string name="repeat_weekdays">Every weekday</string>
+    <string name="repeat_weekly">Every %1$s</string>
+    <plurals name="repeat_weeks">
+        <item quantity="one">Every week · %2$s</item>
+        <item quantity="other">Every %1$d weeks · %2$s</item>
+    </plurals>
+    <plurals name="repeat_months">
+        <item quantity="one">Every month on day %2$d</item>
+        <item quantity="other">Every %1$d months on day %2$d</item>
+    </plurals>
+    <plurals name="repeat_years">
+        <item quantity="one">Every year on %2$s</item>
+        <item quantity="other">Every %1$d years on %2$s</item>
+    </plurals>
+    <string name="add_chip_clear_repeat">Stop repeating</string>
 </resources>

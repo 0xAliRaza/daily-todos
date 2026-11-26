@@ -49,7 +49,6 @@ enum class WeekStart {
 /** Every user setting. Stored as one row; the defaults here are the app's defaults. */
 data class Settings(
     val defaultReminderTime: LocalTime = DEFAULT_REMINDER_TIME,
-    val undatedGetsTomorrow: Boolean = true,
     val dateOnlyGetsReminder: Boolean = true,
     val headsUp: HeadsUp = HeadsUp.NONE,
     val overdueReminders: Boolean = true,

@@ -9,7 +9,12 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.aliraza.dailytodos.core.model.Accent
 import com.aliraza.dailytodos.core.model.ClockFormat
+import com.aliraza.dailytodos.core.model.HeadsUp
+import com.aliraza.dailytodos.core.model.Priority
 import com.aliraza.dailytodos.core.model.Settings
+import com.aliraza.dailytodos.core.model.Task
+import com.aliraza.dailytodos.core.model.ThemeMode
+import com.aliraza.dailytodos.core.model.TimerSignal
 import com.aliraza.dailytodos.core.model.WeekStart
 import com.aliraza.dailytodos.data.db.AppDatabase
 import com.aliraza.dailytodos.data.db.Migrations
@@ -25,6 +30,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 
 /**
@@ -202,6 +209,88 @@ class MigrationTest {
             assertTrue(domain.keepScreenOn)
             assertEquals(Accent.INK_BLUE, domain.accent)
             assertFalse(domain.blackBackground)
+        } finally {
+            room.close()
+        }
+    }
+
+    /** Version 6 settings, every one away from its default, in the column order of that schema. */
+    private val versionSixSettings = "(1, '08:30', 0, 0, 30, 0, '07:00', 1, 50, 10, 40, 7, 'VIBRATE', 'DARK', " +
+        "'TEAL', 1, 'H24', 'MONDAY', 0, 1, 1763460000000)"
+
+    /** Version 7 keeps every setting but the dropped "undated gets tomorrow", every task, and adds no repeat. */
+    @Test
+    fun versionSixUpgradesWithEverythingKeptAndTheDefaultListRenamed() = runTest {
+        createVersion(6) { db ->
+            db.execSQL("INSERT INTO lists (id, name, position, is_default) VALUES ('default', 'Daily', 0, 1)")
+            // Only the default list is renamed, not another that happens to share its old name.
+            db.execSQL("INSERT INTO lists (id, name, position, is_default) VALUES ('other', 'Daily', 1, 0)")
+            db.execSQL(
+                "INSERT INTO tasks (id, list_id, title, notes, priority, due_date, due_time, position, " +
+                    "snoozed_until, notified_for, completed_at, created_at, updated_at) VALUES " +
+                    "('t1', 'default', 'Call bank', 'Ask about fees', 2, '2026-11-19', '16:00', 3, 5, 4, NULL, 1, 2)",
+            )
+            db.execSQL("INSERT INTO settings VALUES $versionSixSettings")
+        }
+        val room = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(*Migrations.ALL).build()
+        try {
+            val expected = Settings(
+                defaultReminderTime = LocalTime.of(8, 30),
+                dateOnlyGetsReminder = false,
+                headsUp = HeadsUp.THIRTY,
+                overdueReminders = false,
+                overdueReminderTime = LocalTime.of(7, 0),
+                dndOverride = true,
+                focusMinutes = 50,
+                breakMinutes = 10,
+                focusCustomMinutes = 40,
+                breakCustomMinutes = 7,
+                timerSignal = TimerSignal.VIBRATE,
+                theme = ThemeMode.DARK,
+                accent = Accent.TEAL,
+                blackBackground = true,
+                clockFormat = ClockFormat.H24,
+                weekStart = WeekStart.MONDAY,
+                haptics = false,
+                keepScreenOn = true,
+                lastBackupAt = Instant.ofEpochMilli(1_763_460_000_000),
+            )
+            assertEquals(expected, room.settings().get()!!.toDomain())
+
+            val task = room.tasks().get("t1")!!.toDomain()
+            val kept = Task(
+                id = "t1",
+                listId = "default",
+                title = "Call bank",
+                notes = "Ask about fees",
+                priority = Priority.P2,
+                dueDate = LocalDate.of(2026, 11, 19),
+                dueTime = LocalTime.of(16, 0),
+                repeat = null,
+                position = 3,
+                snoozedUntil = Instant.ofEpochMilli(5),
+                notifiedFor = Instant.ofEpochMilli(4),
+                createdAt = Instant.ofEpochMilli(1),
+                updatedAt = Instant.ofEpochMilli(2),
+            )
+            assertEquals(kept, task)
+
+            val names = room.lists().all().associate { it.id to it.name }
+            assertEquals(mapOf("default" to "Inbox", "other" to "Daily"), names)
+        } finally {
+            room.close()
+        }
+    }
+
+    /** A default list the user renamed keeps its name. */
+    @Test
+    fun versionSixKeepsARenamedDefaultList() = runTest {
+        createVersion(6) { db ->
+            db.execSQL("INSERT INTO lists (id, name, position, is_default) VALUES ('default', 'Errands', 0, 1)")
+        }
+        val room = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(*Migrations.ALL).build()
+        try {
+            assertEquals(listOf("Errands"), room.lists().all().map { it.name })
         } finally {
             room.close()
         }

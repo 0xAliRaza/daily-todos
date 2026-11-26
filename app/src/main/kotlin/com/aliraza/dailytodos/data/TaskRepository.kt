@@ -1,6 +1,7 @@
 package com.aliraza.dailytodos.data
 
 import androidx.room.withTransaction
+import com.aliraza.dailytodos.core.focus.FocusTask
 import com.aliraza.dailytodos.core.model.NewTask
 import com.aliraza.dailytodos.core.model.Task
 import com.aliraza.dailytodos.core.reminder.ReminderRules
@@ -33,9 +34,10 @@ class TaskRepository(
     /** What was done on each day, with the focus spent on it. */
     val done = DoneLog(db, clock)
 
-    private fun now(): Instant = clock.instant()
+    /** Completing, undoing a completion and reopening: the one way a task is ticked off. */
+    val completions = TaskCompletions(db, clock, settings, onScheduleChanged)
 
-    private fun today(): LocalDate = LocalDate.now(clock)
+    private fun now(): Instant = clock.instant()
 
     // Reads
 
@@ -76,9 +78,12 @@ class TaskRepository(
     /** The task can still be worked on: not done, not deleted, nor in a deleted list. */
     suspend fun isOpen(id: String): Boolean = tasks.isOpen(id)
 
-    /** Titles of every task that is not deleted, by id. */
-    fun observeTitles(): Flow<Map<String, String>> =
-        tasks.observeKeptTitles().map { rows -> rows.associate { it.id to it.title } }
+    /**
+     * Every task that is not deleted, done ones included, by id with its title and list: what Focus stats
+     * and the reminder history name their rows by.
+     */
+    fun observeNamedTasks(): Flow<Map<String, FocusTask>> =
+        tasks.observeKeptTitles().map { rows -> rows.associate { it.id to FocusTask(it.title, it.listId) } }
 
     // Task writes
 
@@ -94,9 +99,10 @@ class TaskRepository(
                 title = draft.title.trim(),
                 notes = draft.notes,
                 priority = draft.priority,
-                dueDate = draft.effectiveDueDate(list.isDefault, settings, today()),
+                dueDate = draft.dueDate,
                 dueTime = draft.dueTime,
-                position = (tasks.maxPosition(list.id) ?: -1) + 1,
+                repeat = draft.repeat,
+                position = BottomPositions(tasks).take(list.id),
                 createdAt = now,
                 updatedAt = now,
             )
@@ -119,22 +125,17 @@ class TaskRepository(
      * tasks as they were just before the change, read in the same transaction, for undo.
      */
     suspend fun updateTasks(ids: Collection<String>, change: (Task) -> Task): List<Task> {
-        val before = db.withTransaction {
+        val previous = db.withTransaction {
             val settings = settings.current()
             val now = now()
             val rows = tasks.getMany(ids)
-            // The next free place at the bottom of each list a task moves into, so several tasks moved
-            // together keep their order instead of sharing one position.
-            val nextPosition = mutableMapOf<String, Long>()
+            val bottom = BottomPositions(tasks)
             val updated = rows.sortedBy { it.position }.map { row ->
                 val before = row.toDomain()
                 val after = change(before).copy(id = before.id, updatedAt = now)
-                val moved = if (after.listId != before.listId) {
-                    val position = nextPosition.getOrPut(after.listId) { (tasks.maxPosition(after.listId) ?: -1) + 1 }
-                    nextPosition[after.listId] = position + 1
-                    after.copy(position = position)
-                } else {
-                    after
+                val moved = when (after.listId) {
+                    before.listId -> after
+                    else -> after.copy(position = bottom.take(after.listId))
                 }
                 val redated = moved.dueDate != before.dueDate || moved.dueTime != before.dueTime
                 if (redated) ReminderRules.rescheduled(moved, settings, now, clock.zone) else moved
@@ -143,14 +144,7 @@ class TaskRepository(
             rows.map { it.toDomain() }
         }
         onScheduleChanged()
-        return before
-    }
-
-    /** Completes or, for undo, reopens tasks. */
-    suspend fun setCompleted(ids: Collection<String>, completed: Boolean) {
-        val now = now()
-        tasks.setCompleted(ids, if (completed) now else null, now)
-        onScheduleChanged()
+        return previous
     }
 
     /** Soft-deletes or, for undo, restores tasks. Deleted tasks are purged by [purgeDeleted]. */

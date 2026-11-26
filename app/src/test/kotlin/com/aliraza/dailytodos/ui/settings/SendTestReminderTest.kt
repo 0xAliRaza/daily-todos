@@ -5,7 +5,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.aliraza.dailytodos.MutableClock
 import com.aliraza.dailytodos.TestViewModels
 import com.aliraza.dailytodos.data.BackupRepository
-import com.aliraza.dailytodos.data.ListRepository
 import com.aliraza.dailytodos.data.SettingsRepository
 import com.aliraza.dailytodos.data.TaskRepository
 import com.aliraza.dailytodos.data.db.AppDatabase
@@ -42,7 +41,6 @@ class SendTestReminderTest {
                 settings,
                 BackupRepository(db, settings, clock) {},
                 tasks,
-                ListRepository(db.lists(), clock),
                 db.reminderLog(),
                 clock,
                 testReminder = { sent++ },

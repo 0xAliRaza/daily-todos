@@ -134,7 +134,8 @@ internal object DateMatchers {
         return Candidate(SpanKind.DATE, index, offset.end, date = ctx.today.plusDays(days))
     }
 
-    private fun dayOf(word: String?): Int? =
+    /** A day of the month as typed, "5" or "5th", from 1 to 31. */
+    fun dayOf(word: String?): Int? =
         word?.let { dayNumber.matchEntire(it) }?.groupValues?.get(1)?.toInt()?.takeIf { it in 1..MAX_DAY }
 
     /** The date this year, or next year if it has passed (or does not exist this year, like 29 feb). */

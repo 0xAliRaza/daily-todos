@@ -45,8 +45,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliraza.dailytodos.R
 import com.aliraza.dailytodos.core.model.Priority
+import com.aliraza.dailytodos.ui.components.AppIcons
 import com.aliraza.dailytodos.ui.components.DateNavLine
 import com.aliraza.dailytodos.ui.components.DateStep
+import com.aliraza.dailytodos.ui.components.HeaderAction
 import com.aliraza.dailytodos.ui.components.SectionHeader
 import com.aliraza.dailytodos.ui.components.priorityColor
 import com.aliraza.dailytodos.ui.components.rowDivider
@@ -65,21 +67,18 @@ import java.time.format.DateTimeFormatter
 
 private const val STRIP_DAYS = 7L
 private val MONTH: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy")
-private val FREE_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d")
+private val FREE_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM")
 
-/** Upcoming: the week strip over the days ahead, each picked day jumped to in the list. */
+/** Upcoming: the week strip over overdue, today and the days ahead, each picked day jumped to in the list. */
 @Composable
 fun UpcomingContent(viewModel: TasksViewModel, ctx: RowContext, state: UpcomingState, padding: PaddingValues) {
-    val upcoming by viewModel.upcoming.collectAsStateWithLifecycle()
-    val todaySections by viewModel.todaySections.collectAsStateWithLifecycle()
-    val byDay = upcoming ?: return
+    val all by viewModel.byDay.collectAsStateWithLifecycle()
+    val byDay = all ?: return
     val plan = remember(byDay, state) { state.plan(byDay) }
     val list = rememberLazyListState()
     val jump = rememberDayJump(list) { plan.indexOf(it) }
     FollowTopDay(list, jump) { plan.dayAt(it)?.let(state::follow) }
-    // Today has no section here, but its strip day still shows what is due.
-    val dueToday = todaySections?.let { it.timed + it.rest }.orEmpty()
-    val dots = { day: LocalDate -> stripDots(if (day == ctx.today) dueToday else byDay[day].orEmpty()) }
+    val dots = { day: LocalDate -> stripDots(byDay[day].orEmpty()) }
     Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
         val actions = WeekStripActions(
             onHome = {
@@ -109,6 +108,17 @@ fun UpcomingContent(viewModel: TasksViewModel, ctx: RowContext, state: UpcomingS
 @Composable
 private fun UpcomingLineRow(line: UpcomingLine, ctx: RowContext, modifier: Modifier, onPick: (LocalDate) -> Unit) {
     when (line) {
+        is UpcomingLine.Overdue -> SectionHeader(
+            stringResource(R.string.today_section_overdue),
+            modifier,
+            count = line.ids.size,
+            action = HeaderAction(
+                stringResource(R.string.action_reschedule),
+                AppIcons.Reschedule,
+                stringResource(R.string.today_reschedule_overdue),
+            ) { ctx.reschedule(line.ids) },
+        )
+
         is UpcomingLine.Week -> SectionHeader(
             stringResource(R.string.upcoming_this_week),
             modifier,
@@ -121,18 +131,22 @@ private fun UpcomingLineRow(line: UpcomingLine, ctx: RowContext, modifier: Modif
 
         is UpcomingLine.Later -> SectionHeader(stringResource(R.string.upcoming_later), modifier, count = line.count)
 
-        is UpcomingLine.Item -> TaskItem(line.task, ctx, ctx.meta(line.task, showDate = line.later), modifier)
+        is UpcomingLine.Item -> TaskItem(line.task, ctx, ctx.meta(line.task, showDate = line.showsDate), modifier)
     }
 }
 
 /**
- * A day's header, 15 sp bold: "Mon 23 Nov", or "Tomorrow" with its date beside it in grey. Tapping it
- * picks the day for the add bar.
+ * A day's header, 15 sp bold: "Mon 23 Nov", or "Today" or "Tomorrow" with its date beside it in grey.
+ * Tapping it picks the day for the add bar.
  */
 @Composable
 private fun DayHeader(day: LocalDate, today: LocalDate, modifier: Modifier, onPick: () -> Unit) {
     val tokens = MaterialTheme.tokens
-    val tomorrow = day == today.plusDays(1)
+    val name = when (day) {
+        today -> stringResource(R.string.day_today)
+        today.plusDays(1) -> stringResource(R.string.day_tomorrow)
+        else -> null
+    }
     val date = sectionDate(day, today)
     Row(
         modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.upcoming_pick_day), onClick = onPick)
@@ -141,11 +155,11 @@ private fun DayHeader(day: LocalDate, today: LocalDate, modifier: Modifier, onPi
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            if (tomorrow) stringResource(R.string.day_tomorrow) else date,
+            name ?: date,
             style = MaterialTheme.typography.dayHeader,
             color = tokens.ink,
         )
-        if (tomorrow) Text(date, style = MaterialTheme.typography.meta, color = tokens.ink2)
+        if (name != null) Text(date, style = MaterialTheme.typography.meta, color = tokens.ink2)
     }
 }
 
@@ -158,15 +172,13 @@ private fun FreeRun(first: LocalDate, last: LocalDate, modifier: Modifier) {
     } else {
         stringResource(R.string.upcoming_free_run, first.format(FREE_DAY), last.format(FREE_DAY))
     }
-    Row(
-        modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).height(28.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f).height(1.dp).background(tokens.hairline))
-        Text(text, style = MaterialTheme.typography.meta, color = tokens.ink2, maxLines = 1)
-        Box(Modifier.weight(1f).height(1.dp).background(tokens.hairline))
-    }
+    // A plain sentence, in line with the day headers; rules either side read like a section break.
+    Text(
+        text,
+        style = MaterialTheme.typography.meta,
+        color = tokens.ink2,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+    )
 }
 
 /**
@@ -293,7 +305,7 @@ private fun DayCell(
 ) {
     val tokens = MaterialTheme.tokens
     val isToday = day == today
-    val past = !day.isAfter(today)
+    val past = day.isBefore(today)
     val label = sectionDay(day, today)
     Column(
         modifier.clip(RoundedCornerShape(12.dp))

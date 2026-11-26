@@ -52,6 +52,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -67,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliraza.dailytodos.BuildConfig
 import com.aliraza.dailytodos.R
 import com.aliraza.dailytodos.core.backup.BackupContent
+import com.aliraza.dailytodos.core.focus.FocusPhase
 import com.aliraza.dailytodos.core.model.Accent
 import com.aliraza.dailytodos.core.model.ClockFormat
 import com.aliraza.dailytodos.core.model.HeadsUp
@@ -106,22 +108,16 @@ internal val GUTTER = 20.dp
  * reminder check fails, a banner above them all says reminders may be late and opens Reminder health.
  */
 @Composable
-fun SettingsScreen(
-    viewModel: SettingsViewModel,
-    padding: PaddingValues,
-    onHealth: () -> Unit,
-    onFocusStats: () -> Unit,
-) {
+fun SettingsScreen(viewModel: SettingsViewModel, padding: PaddingValues, onHealth: () -> Unit) {
     val s by viewModel.settings.collectAsStateWithLifecycle()
-    val defaultList by viewModel.defaultListName.collectAsStateWithLifecycle()
     val pending by viewModel.pendingImport.collectAsStateWithLifecycle()
     val failing = rememberHealthChecks().filterNot { it.ok }
     Messages(viewModel)
     Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         failing.firstOrNull()?.let { LateBanner(it, failing.size, onHealth) }
-        RemindersGroup(s, defaultList, viewModel)
+        RemindersGroup(s, viewModel)
         ReliabilityGroup(failing.size, onHealth)
-        FocusGroup(s, viewModel, onFocusStats)
+        FocusGroup(s, viewModel)
         AppearanceGroup(s, viewModel)
         GeneralGroup(s, viewModel)
         DataGroup(s, viewModel)
@@ -171,7 +167,7 @@ private fun LateBanner(first: Check, count: Int, onHealth: () -> Unit) {
 }
 
 @Composable
-private fun RemindersGroup(s: Settings, defaultList: String, viewModel: SettingsViewModel) {
+private fun RemindersGroup(s: Settings, viewModel: SettingsViewModel) {
     Group(R.string.settings_reminders) {
         TimeRow(stringResource(R.string.settings_default_time), s.defaultReminderTime) { t ->
             viewModel.update { it.copy(defaultReminderTime = t) }
@@ -181,11 +177,6 @@ private fun RemindersGroup(s: Settings, defaultList: String, viewModel: Settings
             stringResource(R.string.settings_date_only_hint),
             s.dateOnlyGetsReminder,
         ) { on -> viewModel.update { it.copy(dateOnlyGetsReminder = on) } }
-        SwitchRow(
-            stringResource(R.string.settings_undated_tomorrow, defaultList),
-            stringResource(R.string.settings_undated_tomorrow_hint),
-            s.undatedGetsTomorrow,
-        ) { on -> viewModel.update { it.copy(undatedGetsTomorrow = on) } }
         ChoiceRow(
             stringResource(R.string.settings_heads_up),
             stringResource(R.string.settings_heads_up_hint),
@@ -237,13 +228,8 @@ private fun ReliabilityGroup(toFix: Int, onHealth: () -> Unit) {
 }
 
 @Composable
-private fun FocusGroup(s: Settings, viewModel: SettingsViewModel, onFocusStats: () -> Unit) {
+private fun FocusGroup(s: Settings, viewModel: SettingsViewModel) {
     Group(R.string.settings_focus) {
-        ValueRow(
-            stringResource(R.string.stats_title),
-            hint = stringResource(R.string.stats_hint),
-            onClick = onFocusStats,
-        )
         ChoiceRow(
             stringResource(R.string.settings_signal),
             stringResource(R.string.settings_signal_hint),
@@ -251,11 +237,35 @@ private fun FocusGroup(s: Settings, viewModel: SettingsViewModel, onFocusStats: 
             s.timerSignal,
             { stringResource(signalLabel(it)) },
         ) { v -> viewModel.update { it.copy(timerSignal = v) } }
+        SignalPreviews(viewModel)
         SwitchRow(
             stringResource(R.string.keep_screen_on),
             stringResource(R.string.settings_keep_screen_on_hint),
             s.keepScreenOn,
         ) { on -> viewModel.update { it.copy(keepScreenOn = on) } }
+    }
+}
+
+/**
+ * Plays a focus end and a break end exactly as a real one would, and under them says when the phone's
+ * sound mode holds part of the signal back.
+ */
+@Composable
+private fun SignalPreviews(viewModel: SettingsViewModel) {
+    val note by viewModel.signalNote.collectAsStateWithLifecycle()
+    ValueRow(stringResource(R.string.settings_play_focus_end), trailing = AppIcons.Play) {
+        viewModel.previewEnd(FocusPhase.FOCUS)
+    }
+    ValueRow(stringResource(R.string.settings_play_break_end), trailing = AppIcons.Play) {
+        viewModel.previewEnd(FocusPhase.BREAK)
+    }
+    note?.let {
+        Text(
+            stringResource(it),
+            style = MaterialTheme.typography.meta,
+            color = MaterialTheme.tokens.ink2,
+            modifier = Modifier.padding(start = GUTTER, end = GUTTER, top = 8.dp, bottom = 8.dp),
+        )
     }
 }
 
@@ -554,7 +564,10 @@ private fun SwitchRow(
     }
 }
 
-/** A row that opens something: a screen, a dialog, a system setting or a file picker. It ends in value + chevron. */
+/**
+ * A row that opens something (a screen, a dialog, a system setting or a file picker) or does something
+ * there and then. It ends in its value and a [trailing] icon: a chevron, or what the tap does.
+ */
 @Composable
 private fun ValueRow(
     title: String,
@@ -562,6 +575,7 @@ private fun ValueRow(
     value: String? = null,
     valueColor: Color = Color.Unspecified,
     indented: Boolean = false,
+    trailing: ImageVector = AppIcons.ChevronRight,
     onClick: () -> Unit,
 ) {
     val tokens = MaterialTheme.tokens
@@ -580,7 +594,7 @@ private fun ValueRow(
                 color = valueColor.takeOrElse { tokens.ink2 },
             )
         }
-        Icon(AppIcons.ChevronRight, null, tint = tokens.ink3, modifier = Modifier.size(18.dp))
+        Icon(trailing, null, tint = tokens.ink3, modifier = Modifier.size(18.dp))
     }
 }
 

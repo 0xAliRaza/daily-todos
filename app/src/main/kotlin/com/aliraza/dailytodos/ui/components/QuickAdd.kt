@@ -1,5 +1,7 @@
 package com.aliraza.dailytodos.ui.components
 
+import android.content.res.Resources
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -51,7 +53,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -60,7 +65,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.OffsetMapping
@@ -73,8 +77,8 @@ import androidx.compose.ui.unit.sp
 import com.aliraza.dailytodos.R
 import com.aliraza.dailytodos.core.model.ClockFormat
 import com.aliraza.dailytodos.core.model.Priority
+import com.aliraza.dailytodos.core.model.Repeat
 import com.aliraza.dailytodos.core.parse.ParseResult
-import com.aliraza.dailytodos.core.parse.QuickAddWords
 import com.aliraza.dailytodos.core.parse.Span
 import com.aliraza.dailytodos.core.parse.SpanKind
 import com.aliraza.dailytodos.ui.theme.tokens
@@ -94,8 +98,39 @@ internal fun tappedSpan(before: TextFieldValue, after: TextFieldValue, spans: Li
 }
 
 /**
- * What is being typed in the add bar, plus the words the user tapped to un-recognise. An exclusion is
- * kept only while the same text still sits at its place, so editing elsewhere does not drop it.
+ * What the add bar's chips hold where the line says nothing of that kind: the screen's pre-set (Today's or
+ * the picked day, the open list) or a pick from a chip. A recognised word typed in the line wins over it.
+ */
+data class AddPicks(
+    val date: LocalDate? = null,
+    val time: LocalTime? = null,
+    val repeat: Repeat? = null,
+    val priority: Priority = Priority.NONE,
+    val listName: String? = null,
+)
+
+/**
+ * The task the line and the chips describe together: of each kind, what the line says wins, else the
+ * chip's value. A repeat with no date starts on its first day from [today].
+ */
+fun ParseResult.withPicks(picks: AddPicks, today: LocalDate): ParseResult {
+    val typedDate = date != null
+    val rule = repeat ?: picks.repeat
+    val day = if (typedDate) date else picks.date
+    return copy(
+        date = day ?: rule?.first(today),
+        time = if (typedDate) time else picks.time,
+        repeat = rule,
+        priority = priority.takeIf { it != Priority.NONE } ?: picks.priority,
+        listName = listName ?: picks.listName,
+        newList = newList && listName != null,
+    )
+}
+
+/**
+ * What is being typed in the add bar, the words the user tapped to un-recognise, and the chips' [picks].
+ * An exclusion is kept only while the same text still sits at its place, so editing elsewhere does not
+ * drop it.
  */
 @Stable
 class QuickAddState {
@@ -103,8 +138,6 @@ class QuickAddState {
         private set
     val text: String get() = value.text
     var excluded by mutableStateOf(emptyMap<IntRange, String>())
-        private set
-    var defaultDateOff by mutableStateOf(false)
         private set
 
     /** Whether the add bar has the keyboard; while it does, a tap anywhere else closes it. */
@@ -118,30 +151,42 @@ class QuickAddState {
     /** A date sheet or menu is open over the bar; it takes the keyboard but mustn't close the bar. */
     var picking by mutableStateOf(false)
 
-    /** The words a fresh line starts with, from where the bar was opened; see [show]. */
-    private var start = ""
+    /** The chips' values: the screen's pre-set until the user picks; see [AddPicks]. */
+    var picks by mutableStateOf(AddPicks())
+        private set
 
-    /** The line holds the start words and nothing typed. */
-    private val onlyStart: Boolean get() = start.isNotEmpty() && text.trim() == start
+    /** What a fresh line's chips start with, from where the bar was opened; see [show]. */
+    private var presets = AddPicks()
 
-    /**
-     * The line read by [parse], whose last argument says the line is untitled. While it holds only the
-     * start words it is: they are highlighted and fill the chips like any recognised words, and with no
-     * title of their own there is nothing to add.
-     */
-    fun read(excluded: Set<IntRange>, parse: (String, Set<IntRange>, Boolean) -> ParseResult): ParseResult =
-        parse(text, excluded, onlyStart)
+    /** The line read by [parse], with the [excluded] words left as title. */
+    fun read(excluded: Set<IntRange>, parse: (String, Set<IntRange>) -> ParseResult): ParseResult =
+        parse(text, excluded)
 
     /**
-     * Opens the bar. [words] say where it was opened from (the open list's tag, the picked day), and
-     * every fresh line starts with them, after a space and with the cursor before it, so a typed title
-     * goes first. A draft of the user's own is kept; a line holding only earlier start words is replaced.
+     * Opens the bar. [presets] say where it was opened from (the picked day, the open list) and fill the
+     * chips of a fresh line; the line itself starts empty. A draft of the user's own is kept, picks too.
      */
-    fun show(words: String = "") {
-        val untouched = text.isBlank() || onlyStart
-        start = words
+    fun show(presets: AddPicks = AddPicks()) {
+        this.presets = presets
         open = true
-        if (untouched) fresh()
+        if (text.isBlank()) {
+            picks = presets
+            fresh()
+        }
+    }
+
+    /**
+     * A pick from a chip: [next] holds it, and the typed words that said the same kind of thing
+     * ([replacing]) leave the line, so the chip is the one place it is said.
+     */
+    fun pick(next: AddPicks, replacing: List<IntRange> = emptyList()) {
+        if (replacing.isNotEmpty()) put("", replacing)
+        picks = next
+    }
+
+    /** Closes the bar and keeps the draft, so opening it again carries on where the user was. */
+    fun close() {
+        open = false
     }
 
     /** Called as the field gains or loses focus. Only losing it closes the bar, not the unfocused start. */
@@ -182,7 +227,6 @@ class QuickAddState {
         value = (on ?: off)?.let { next.copy(selection = TextRange(it.last + 1)) } ?: next
         val typed = next.text
         excluded = excluded.filter { (range, word) -> typed.length > range.last && typed.substring(range) == word }
-        if (typed.isBlank()) defaultDateOff = false
         on?.let { if (it in tied) tied.forEach(::exclude) else exclude(it) }
         off?.let { if (it in tied) tied.forEach(::include) else include(it) }
     }
@@ -195,106 +239,67 @@ class QuickAddState {
         excluded = excluded.filterKeys { it != range }
     }
 
-    /** Switches the default date off, or back on. A typed date is switched by tapping its words instead. */
-    fun toggleDefaultDate() {
-        defaultDateOff = !defaultDateOff
-    }
+    /** "No date": takes the typed date and time [words] out and empties the Date chip, so it's undated. */
+    fun noDate(words: List<IntRange>) = pick(picks.copy(date = null, time = null), words)
 
-    /**
-     * "No date" from the date sheet: removes the typed date and time [words] and keeps the default date
-     * out, so the task is added undated. With no typed date it only switches the default off.
-     */
-    fun noDate(words: List<IntRange>) {
-        if (words.isNotEmpty()) put("", words)
-        defaultDateOff = true
-    }
-
-    /** Ends a pick and starts the next line afresh, with the same start words. */
+    /** Ends a pick and starts the next line afresh, its chips back on the screen's pre-sets. */
     fun clear() {
+        picks = presets
         fresh()
         picking = false
     }
 
     private fun fresh() {
-        value = startLine(start)
+        value = TextFieldValue("")
         excluded = emptyMap()
-        defaultDateOff = false
     }
 }
 
-/** A line holding only [words], after a space and with the cursor before it; empty for no words. */
-private fun startLine(words: String): TextFieldValue =
-    if (words.isEmpty()) TextFieldValue("") else TextFieldValue(" $words", TextRange.Zero)
-
 /**
- * The words a line starts with when the bar opens: the tag of the list screen it opened on, and the
- * picked [date] of Upcoming or the calendar, both as a pick from the chips would write them. [listName]
- * is null on the default list, whose tasks need no tag. A [date] equal to [defaultDay], which the
- * default-day chip offers anyway, is left to that chip.
+ * When the task will be due, as the chips show it. [on] is false for a typed date the user switched off,
+ * so the chip can grey it. [words] are the typed words behind it (as excluded ranges when off).
  */
-fun startWords(listName: String?, date: LocalDate?, today: LocalDate, defaultDay: LocalDate?): String = listOfNotNull(
-    listName?.let(QuickAddWords::list),
-    date?.takeIf { it != defaultDay }?.let { QuickAddWords.date(it, today) },
-).joinToString(" ")
+data class Due(val date: LocalDate, val time: LocalTime?, val on: Boolean, val words: List<IntRange>)
 
-/** The default date a task would get on adding, shown in the default-day chip so it can be tapped away. */
-data class DefaultDate(val date: LocalDate, val time: LocalTime?)
-
-/**
- * When the task will be due, as the chips show it. [on] is false for a date the user switched off: the
- * default-day chip stays, unset, so one tap brings it back. [words] are the typed words behind it (as
- * excluded ranges when off); empty for the default date.
- */
-data class Due(val date: LocalDate, val time: LocalTime?, val on: Boolean, val words: List<IntRange>) {
-    /** The default date, not one typed. Only it gets the default-day chip; a typed date fills the Date chip. */
-    val isDefault: Boolean get() = words.isEmpty()
-}
-
-/** Typed date and time words the user switched off. While there are any, no default date steps in. */
+/** Typed date and time words the user switched off. */
 fun switchedOffWhen(all: ParseResult, excluded: Set<IntRange>): List<IntRange> =
     excluded.filter { off -> all.spans.any { it.kind in WHEN_KINDS && it.range.overlaps(off) } }
 
 private fun IntRange.overlaps(other: IntRange): Boolean = first <= other.last && other.first <= last
 
 /**
- * Picks when the task is due. A date read from the text wins. Next comes a typed date the user switched off,
- * greyed. Last is the default date, on or off. [all] is the same text parsed with nothing excluded, and
- * [default] is the default date as it would be if switched on.
+ * Picks when the task is due. A date read from the text wins; next comes a typed date the user switched
+ * off, greyed. [all] is the same text parsed with nothing excluded.
  */
-fun due(
-    parsed: ParseResult,
-    all: ParseResult,
-    excluded: Set<IntRange>,
-    default: DefaultDate?,
-    defaultOff: Boolean,
-): Due? {
+fun due(parsed: ParseResult, all: ParseResult, excluded: Set<IntRange>): Due? {
     val read = parsed.spans.filter { it.kind in WHEN_KINDS }.map(Span::range)
     val off = switchedOffWhen(all, excluded)
     val switchedOff = all.date?.takeIf { off.isNotEmpty() }
     return parsed.date?.let { Due(it, parsed.time, on = true, words = read) }
         ?: switchedOff?.let { Due(it, all.time, on = false, words = off) }
-        ?: default?.let { Due(it.date, it.time, on = !defaultOff, words = emptyList()) }
 }
 
 /**
- * What the Date chip says about a date read from the line: "Fri 27 Nov, 8:00 PM", or the day alone.
- * Null while no typed date is switched on; the chip then just offers a date, and the default date has
- * a chip of its own.
+ * What the Date chip says about the date the task will get, typed or picked: "Today", "Tomorrow, 4:00 PM",
+ * "Friday", "28 Dec", the day as the rest of the app names it. Null with no date; the chip then just
+ * offers one.
  */
 internal fun dateChipLabel(
-    due: Due?,
+    date: LocalDate?,
+    time: LocalTime?,
     today: LocalDate,
     clock: ClockFormat,
-    locale: Locale = Locale.getDefault(),
-): String? = due?.takeIf { it.on && !it.isDefault }?.let { typed ->
-    val time = typed.time?.let { formatTime(it, clock, locale) }
-    listOfNotNull(sectionDate(typed.date, today), time).joinToString(", ")
+    resources: Resources,
+    locale: Locale,
+): String? = date?.let { day ->
+    val at = time?.let { formatTime(it, clock, locale) }
+    listOfNotNull(dayLabel(day, today, resources, locale), at).joinToString(", ")
 }
 
 /**
  * The add bar: the line, which grows to three lines before it scrolls, and send; under it the chips.
  * Words the parser read are highlighted in place, and tapping one un-recognises it. The chips show what
- * was understood, and a pick from them writes the same words into the line.
+ * the task will get: a typed word's value, else the chip's own (the screen's pre-set or a pick).
  *
  * The bar is forgiving to touch: a tap anywhere on it, or on the soft fade just above it, gives the
  * keyboard back to the line instead of falling through to the list behind and closing the bar.
@@ -330,7 +335,7 @@ fun QuickAddBar(
                 // Words alone, typed or started with, make no task, so there is nothing to send yet.
                 if (parsed.title.isNotBlank()) SendButton(onSubmit)
             }
-            AddOptionsRow(state, parsed, due, today, options)
+            AddOptionsRow(state, parsed, parsed.withPicks(state.picks, today), due, today, options)
         }
     }
     // A picker open when the bar goes away (say, a notification opens another screen) mustn't stay "open".
@@ -393,7 +398,7 @@ private fun LineField(
                 cursorBrush = SolidColor(tokens.accent),
                 visualTransformation = SpanHighlight(
                     parsed.spans,
-                    SpanStyle(color = tokens.onAccentContainer, fontWeight = FontWeight.Medium),
+                    SpanStyle(color = tokens.onAccentContainer),
                 ),
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
@@ -403,7 +408,16 @@ private fun LineField(
                 onTextLayout = { layout = it },
                 modifier = Modifier.fillMaxWidth().focusRequester(requester)
                     .onFocusChanged { state.focusChanged(it.isFocused) }
-                    .drawBehind { layout?.let { drawTokens(it, parsed.spans, tokens.highlight) } },
+                    .drawBehind {
+                        layout?.let {
+                            drawTokens(
+                                it,
+                                parsed.spans,
+                                tokens.highlight,
+                                style.fontSize.toPx(),
+                            )
+                        }
+                    },
             )
         }
     }
@@ -416,12 +430,18 @@ private fun LineField(
 data class AddOptions(val lists: List<String>, val target: String)
 
 /**
- * The default day (when no date is typed), date, priority and list. A pick writes the same words the
- * line would have had typed ("tomorrow", "p1", "#groceries") in place of any that said the same, so it is
- * highlighted and can be tapped off like typed words, and the parser stays the one place a line is read.
+ * The date, repeat, priority and list, showing what the task will get ([resolved]). A pick sets the chip
+ * and takes any typed words of the same kind out of the line ([parsed] says where they are).
  */
 @Composable
-private fun AddOptionsRow(state: QuickAddState, parsed: ParseResult, due: Due?, today: LocalDate, options: AddOptions) {
+private fun AddOptionsRow(
+    state: QuickAddState,
+    parsed: ParseResult,
+    resolved: ParseResult,
+    due: Due?,
+    today: LocalDate,
+    options: AddOptions,
+) {
     var menu by remember { mutableStateOf<AddMenu?>(null) }
     val open = { next: AddMenu ->
         state.picking = true
@@ -437,12 +457,33 @@ private fun AddOptionsRow(state: QuickAddState, parsed: ParseResult, due: Due?, 
             .padding(start = 20.dp, end = 20.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (due != null && due.isDefault && parsed.title.isNotBlank()) {
-            AppChip(dayLabel(due.date, today), state::toggleDefaultDate, icon = AppIcons.Today, set = due.on)
-        }
-        DateChip(due, today, onOpen = { open(AddMenu.DATE) }, onClear = { state.noDate(due?.words.orEmpty()) })
+        DateChip(resolved, today, onOpen = { open(AddMenu.DATE) }, onClear = { state.noDate(due?.words.orEmpty()) })
         Box {
-            val level = parsed.priority.takeIf { it != Priority.NONE }
+            val repeat = resolved.repeat
+            AppChip(
+                label = repeat?.let { repeatLabel(it) } ?: stringResource(R.string.repeat_title),
+                onClick = { open(AddMenu.REPEAT) },
+                icon = AppIcons.Repeat,
+                set = repeat != null,
+                onClear = {
+                    state.pick(
+                        state.picks.copy(repeat = null),
+                        spans(SpanKind.REPEAT),
+                    )
+                }.takeIf { repeat != null },
+                clearLabel = stringResource(R.string.add_chip_clear_repeat),
+            )
+            DropdownMenu(menu == AddMenu.REPEAT, onDismissRequest = close) {
+                repeatPresets(resolved.date ?: today).forEach { preset ->
+                    DropdownMenuItem(text = { Text(repeatLabel(preset)) }, onClick = {
+                        state.pick(state.picks.copy(repeat = preset), spans(SpanKind.REPEAT))
+                        close()
+                    })
+                }
+            }
+        }
+        Box {
+            val level = resolved.priority.takeIf { it != Priority.NONE }
             AppChip(
                 label = level?.let { stringResource(R.string.priority_short, it.level) }
                     ?: stringResource(R.string.add_option_priority),
@@ -452,15 +493,15 @@ private fun AddOptionsRow(state: QuickAddState, parsed: ParseResult, due: Due?, 
                 iconTint = level?.let { priorityColor(it) },
             )
             PriorityMenu(menu == AddMenu.PRIORITY, close) { picked ->
-                state.put(QuickAddWords.priority(picked).orEmpty(), spans(SpanKind.PRIORITY))
+                state.pick(state.picks.copy(priority = picked), spans(SpanKind.PRIORITY))
             }
         }
         Box {
-            AppChip(options.target, { open(AddMenu.LIST) }, icon = AppIcons.Lists, set = parsed.listName != null)
+            AppChip(options.target, { open(AddMenu.LIST) }, icon = AppIcons.Lists, set = resolved.listName != null)
             DropdownMenu(menu == AddMenu.LIST, onDismissRequest = close) {
                 options.lists.forEach { name ->
                     DropdownMenuItem(text = { Text(name) }, onClick = {
-                        QuickAddWords.list(name)?.let { state.put(it, spans(SpanKind.LIST)) }
+                        state.pick(state.picks.copy(listName = name), spans(SpanKind.LIST))
                         close()
                     })
                 }
@@ -470,18 +511,28 @@ private fun AddOptionsRow(state: QuickAddState, parsed: ParseResult, due: Due?, 
     if (menu == AddMenu.DATE) {
         DueDateSheet(
             title = stringResource(R.string.due_date_title),
-            current = DueChoice(due?.takeIf { it.on }?.date, parsed.time),
+            current = DueChoice(resolved.date, resolved.time),
             today = today,
-            onPick = { choice -> state.putDue(choice, spans(*WHEN_KINDS.toTypedArray()), due, today) },
+            onPick = { choice ->
+                state.pick(state.picks.copy(date = choice.date, time = choice.time), spans(*WHEN_KINDS.toTypedArray()))
+            },
             onDismiss = close,
         )
     }
 }
 
-/** The Date chip: the typed date and time once read, with × to take them out of the line. */
+/** The Date chip: the date and time the task will get, typed or picked, with × to leave it undated. */
 @Composable
-private fun DateChip(due: Due?, today: LocalDate, onOpen: () -> Unit, onClear: () -> Unit) {
-    val label = dateChipLabel(due, today, LocalClockFormat.current)
+private fun DateChip(resolved: ParseResult, today: LocalDate, onOpen: () -> Unit, onClear: () -> Unit) {
+    val locale = LocalConfiguration.current.locales[0]
+    val label = dateChipLabel(
+        resolved.date,
+        resolved.time,
+        today,
+        LocalClockFormat.current,
+        LocalResources.current,
+        locale,
+    )
     AppChip(
         label = label ?: stringResource(R.string.add_option_date),
         onClick = onOpen,
@@ -492,17 +543,7 @@ private fun DateChip(due: Due?, today: LocalDate, onOpen: () -> Unit, onClear: (
     )
 }
 
-/**
- * Writes a picked date and time into the line in place of the date and time words [read] from it. No
- * date takes the typed words out and keeps the default date out too, so the task is added undated.
- */
-private fun QuickAddState.putDue(choice: DueChoice, read: List<IntRange>, due: Due?, today: LocalDate) {
-    val date = choice.date ?: return noDate(due?.words.orEmpty())
-    val words = listOfNotNull(QuickAddWords.date(date, today), choice.time?.let(QuickAddWords::time))
-    put(words.joinToString(" "), read)
-}
-
-private enum class AddMenu { DATE, PRIORITY, LIST }
+private enum class AddMenu { DATE, REPEAT, PRIORITY, LIST }
 
 @Composable
 private fun PriorityMenu(expanded: Boolean, onClose: () -> Unit, onPick: (Priority) -> Unit) {
@@ -575,7 +616,7 @@ private fun SendButton(onClick: () -> Unit) {
     }
 }
 
-/** Colours the recognised words; the text itself is unchanged, so offsets map one to one. */
+/** Styles the recognised words; the text itself is unchanged, so offsets map one to one. */
 private class SpanHighlight(private val spans: List<Span>, private val style: SpanStyle) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val painted = buildAnnotatedString {
@@ -590,26 +631,33 @@ private class SpanHighlight(private val spans: List<Span>, private val style: Sp
     override fun hashCode(): Int = spans.hashCode() * 31 + style.hashCode()
 }
 
-/** The rounded tint behind each recognised word, drawn line by line so a wrapped one is tinted on both. */
-private fun DrawScope.drawTokens(layout: TextLayoutResult, spans: List<Span>, color: Color) {
+/**
+ * A quiet tint behind each recognised word, like a marker, drawn line by line so a wrapped one is tinted
+ * on both. It is sized from the text rather than the line, from just above the capitals to just below
+ * the descenders, so it sits on the word instead of filling the line like a block.
+ */
+private fun DrawScope.drawTokens(layout: TextLayoutResult, spans: List<Span>, color: Color, fontSize: Float) {
     val padX = TOKEN_PAD_X.toPx()
-    val insetY = TOKEN_INSET_Y.toPx()
     val radius = CornerRadius(TOKEN_RADIUS.toPx())
-    val length = layout.layoutInput.text.length
-    spans.filter { it.range.last < length }.forEach { span ->
-        tokenBoxes(layout, span.range).forEach { box ->
+    val text = layout.layoutInput.text.text
+    spans.filter { it.range.last < text.length }.forEach { span ->
+        tokenBoxes(layout, span.range).forEach { (box, baseline) ->
+            val left = box.left - padX
             drawRoundRect(
                 color,
-                topLeft = Offset(box.left - padX, box.top + insetY),
-                size = Size(box.width + padX * 2, box.height - insetY * 2),
+                topLeft = Offset(left, baseline - fontSize * TOKEN_ABOVE),
+                size = Size(box.right + padX - left, fontSize * (TOKEN_ABOVE + TOKEN_BELOW)),
                 cornerRadius = radius,
             )
         }
     }
 }
 
-/** The box [range] covers on each line it runs over, without the trailing space a wrap leaves. */
-private fun tokenBoxes(layout: TextLayoutResult, range: IntRange): List<Rect> {
+/**
+ * The box [range] covers on each line it runs over, without the trailing space a wrap leaves, with that
+ * line's baseline.
+ */
+private fun tokenBoxes(layout: TextLayoutResult, range: IntRange): List<Pair<Rect, Float>> {
     val first = layout.getLineForOffset(range.first)
     val last = layout.getLineForOffset(range.last)
     return (first..last).map { line ->
@@ -618,10 +666,32 @@ private fun tokenBoxes(layout: TextLayoutResult, range: IntRange): List<Rect> {
         val end = if (line == last) range.last else lineEnd.coerceAtLeast(start)
         val a = layout.getBoundingBox(start)
         val b = layout.getBoundingBox(end)
-        Rect(minOf(a.left, b.left), layout.getLineTop(line), maxOf(a.right, b.right), layout.getLineBottom(line))
+        val box = Rect(
+            minOf(a.left, b.left),
+            layout.getLineTop(line),
+            maxOf(a.right, b.right),
+            layout.getLineBottom(line),
+        )
+        box to layout.getLineBaseline(line)
     }
 }
 
-private val TOKEN_PAD_X = 3.dp
-private val TOKEN_INSET_Y = 2.dp
-private val TOKEN_RADIUS = 4.dp
+private val TOKEN_PAD_X = 1.5.dp
+private val TOKEN_RADIUS = 3.dp
+
+/** How far a word's pill reaches above and below the baseline, in font sizes: capitals and descenders. */
+private const val TOKEN_ABOVE = 0.92f
+private const val TOKEN_BELOW = 0.3f
+
+/**
+ * Back while the add bar is open closes the bar and its keyboard, keeping the draft, and nothing else:
+ * not the page under it, and never the app. Placed after the page's own back handling, so it wins.
+ */
+@Composable
+fun QuickAddBack(state: QuickAddState) {
+    val focus = LocalFocusManager.current
+    BackHandler(enabled = state.open) {
+        focus.clearFocus()
+        state.close()
+    }
+}

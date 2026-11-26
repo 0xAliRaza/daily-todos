@@ -6,6 +6,7 @@ import com.aliraza.dailytodos.core.model.ClockFormat
 import com.aliraza.dailytodos.core.model.HeadsUp
 import com.aliraza.dailytodos.core.model.Priority
 import com.aliraza.dailytodos.core.model.ReminderLogEntry
+import com.aliraza.dailytodos.core.model.Repeat
 import com.aliraza.dailytodos.core.model.Settings
 import com.aliraza.dailytodos.core.model.Subtask
 import com.aliraza.dailytodos.core.model.Task
@@ -25,6 +26,8 @@ fun TaskEntity.toDomain() = Task(
     priority = Priority.fromLevel(priority),
     dueDate = dueDate,
     dueTime = dueTime,
+    // A stored value this version cannot read repeats never rather than failing the whole row.
+    repeat = repeat?.let(Repeat::decode),
     position = position,
     snoozedUntil = snoozedUntil,
     notifiedFor = notifiedFor,
@@ -49,6 +52,7 @@ fun Task.toEntity() = TaskEntity(
     deletedAt = deletedAt,
     createdAt = createdAt,
     updatedAt = updatedAt,
+    repeat = repeat?.encode(),
 )
 
 fun ListEntity.toDomain() = TaskList(id = id, name = name, position = position, isDefault = isDefault)
@@ -89,7 +93,6 @@ fun Subtask.toEntity() = SubtaskEntity(id = id, taskId = taskId, title = title, 
 
 fun SettingsEntity.toDomain() = Settings(
     defaultReminderTime = defaultReminderTime,
-    undatedGetsTomorrow = undatedGetsTomorrow,
     dateOnlyGetsReminder = dateOnlyGetsReminder,
     headsUp = HeadsUp.fromMinutes(headsUpMinutes),
     overdueReminders = overdueReminders,
@@ -112,7 +115,6 @@ fun SettingsEntity.toDomain() = Settings(
 
 fun Settings.toEntity() = SettingsEntity(
     defaultReminderTime = defaultReminderTime,
-    undatedGetsTomorrow = undatedGetsTomorrow,
     dateOnlyGetsReminder = dateOnlyGetsReminder,
     headsUpMinutes = headsUp.minutes,
     overdueReminders = overdueReminders,

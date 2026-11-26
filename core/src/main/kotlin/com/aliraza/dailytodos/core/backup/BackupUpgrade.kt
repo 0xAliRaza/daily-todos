@@ -13,7 +13,8 @@ import kotlinx.serialization.json.jsonPrimitive
 internal object BackupUpgrade {
     fun toCurrent(root: JsonObject): JsonObject {
         var file = root
-        if (file.version() == 1) file = v1ToV2(file)
+        if (file.version() == V1) file = v1ToV2(file)
+        if (file.version() == V2) file = v2ToV3(file)
         return file
     }
 
@@ -22,12 +23,30 @@ internal object BackupUpgrade {
         val settings = file["settings"] as? JsonObject ?: return file
         return JsonObject(
             file + mapOf(
-                "version" to JsonPrimitive(2),
+                "version" to JsonPrimitive(V2),
                 "settings" to JsonObject(settings - "breaksEnabled"),
                 "focusSessions" to JsonArray(emptyList()),
             ),
         )
     }
 
+    /**
+     * Version 3 drops the "undated tasks get tomorrow" switch: a task without a date stays undated. Tasks
+     * gain an optional repeat, which older files simply lack.
+     */
+    private fun v2ToV3(file: JsonObject): JsonObject {
+        val settings = file["settings"] as? JsonObject ?: return file
+        return JsonObject(
+            file + mapOf(
+                "version" to JsonPrimitive(V3),
+                "settings" to JsonObject(settings - "undatedGetsTomorrow"),
+            ),
+        )
+    }
+
     private fun JsonObject.version(): Int? = get("version")?.jsonPrimitive?.intOrNull
+
+    private const val V1 = 1
+    private const val V2 = 2
+    private const val V3 = 3
 }

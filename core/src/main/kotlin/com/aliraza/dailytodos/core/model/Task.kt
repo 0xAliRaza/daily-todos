@@ -18,6 +18,8 @@ data class Task(
     val priority: Priority = Priority.NONE,
     val dueDate: LocalDate? = null,
     val dueTime: LocalTime? = null,
+    /** How the task repeats; [dueDate] is then its current occurrence. */
+    val repeat: Repeat? = null,
     val position: Long = 0,
     /**
      * A one-off reminder that replaces the computed one until it has been posted: a snooze, or the task's

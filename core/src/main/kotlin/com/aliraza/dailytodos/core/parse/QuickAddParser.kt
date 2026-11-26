@@ -3,15 +3,15 @@ package com.aliraza.dailytodos.core.parse
 import com.aliraza.dailytodos.core.model.Priority
 
 /**
- * Reads one typed line into a title, date, time, priority and list (PLAN.md section 7).
+ * Reads one typed line into a title, date, time, priority, list and repeat (PLAN.md section 7).
  *
  * Words are scanned left to right. At each word the matchers are tried in order and the first one whose
  * result still fits is taken: the first date and the first time win, and later ones stay in the title.
- * A line of recognised words alone is read as a title ("Monday"), unless it is [QuickAddInput.untitled].
+ * A line of recognised words alone is read as a title ("Monday").
  */
 object QuickAddParser {
     private val matchers: List<Matcher> =
-        TagMatchers.all + TimeMatchers.combined + DateMatchers.all + TimeMatchers.all
+        TagMatchers.all + RepeatMatchers.all + TimeMatchers.combined + DateMatchers.all + TimeMatchers.all
 
     private val edgePunctuation = charArrayOf(',', ';', ':', '-', ' ')
 
@@ -19,20 +19,24 @@ object QuickAddParser {
         val tokens = Tokenizer.tokenize(input.text)
         val ctx = ParseContext(tokens, input.now, input.dayFirst, input.listNames, input.weekStart)
         val accepted = scan(ctx, input.excluded)
-        val title = if (input.untitled) "" else titleWithout(tokens, accepted)
-        if (!input.untitled && (accepted.isEmpty() || title.isEmpty())) return ParseResult(title = input.text.trim())
+        val title = titleWithout(tokens, accepted)
+        if (accepted.isEmpty() || title.isEmpty()) return ParseResult(title = input.text.trim())
 
-        val date = accepted.firstNotNullOfOrNull { it.date }
-        val time = accepted.firstNotNullOfOrNull { it.time }
-        val (resolvedDate, resolvedTime) = TimeResolver.resolve(date, time, input.now)
+        val resolved = RepeatResolver.resolve(
+            date = accepted.firstNotNullOfOrNull { it.date },
+            time = accepted.firstNotNullOfOrNull { it.time },
+            value = accepted.firstNotNullOfOrNull { it.repeat },
+            now = input.now,
+        )
         return ParseResult(
             title = title,
-            date = resolvedDate,
-            time = resolvedTime,
+            date = resolved.date,
+            time = resolved.time,
             priority = accepted.firstNotNullOfOrNull { it.priority } ?: Priority.NONE,
             listName = accepted.firstNotNullOfOrNull { it.listName },
             spans = accepted.map { Span(it.kind, charRange(tokens, it)) },
             newList = accepted.any { it.newList },
+            repeat = resolved.repeat,
         )
     }
 
@@ -48,22 +52,27 @@ object QuickAddParser {
                 continue
             }
             accepted += candidate
-            if (candidate.kind == SpanKind.DATE) ctx.dateEnd = candidate.end
+            // A day part may follow a repeat too: "every monday morning".
+            if (candidate.kind == SpanKind.DATE || candidate.kind == SpanKind.REPEAT) ctx.dateEnd = candidate.end
             index = candidate.end
         }
         return accepted
     }
 
-    /** Each slot (date, time, priority, list) is filled at most once. */
+    /**
+     * Each slot (date, time, priority, list, repeat) is filled at most once. A day part's own time gives
+     * way to a clock time already read ("10pm tonight"); the first time read is the one kept.
+     */
     private fun fits(candidate: Candidate, accepted: List<Candidate>): Boolean {
         val hasDate = accepted.any { it.date != null }
         val hasTime = accepted.any { it.time != null }
         return when (candidate.kind) {
             SpanKind.DATE -> !hasDate
             SpanKind.TIME -> !hasTime
-            SpanKind.DATE_TIME -> !hasDate && !hasTime
+            SpanKind.DATE_TIME -> !hasDate && (!hasTime || candidate.timeYields)
             SpanKind.PRIORITY -> accepted.none { it.kind == SpanKind.PRIORITY }
             SpanKind.LIST -> accepted.none { it.kind == SpanKind.LIST }
+            SpanKind.REPEAT -> accepted.none { it.kind == SpanKind.REPEAT }
         }
     }
 

@@ -20,11 +20,11 @@ import java.time.ZoneOffset
 class RowContextMetaTest {
     private val now = LocalDateTime.of(2026, 11, 21, 18, 0)
     private val today = now.toLocalDate()
-    private val daily = TaskList(id = "daily", name = "Daily", position = 0, isDefault = true)
+    private val inbox = TaskList(id = "inbox", name = "Inbox", position = 0, isDefault = true)
     private val work = TaskList(id = "work", name = "Work", position = 1, isDefault = false)
     private val ctx = RowContext(
         now = now,
-        lists = listOf(daily, work).associateBy { it.id },
+        lists = listOf(inbox, work).associateBy { it.id },
         selection = Selection(),
         open = {},
         toggle = {},
@@ -34,7 +34,7 @@ class RowContextMetaTest {
 
     private fun task(
         id: String = "t",
-        listId: String = daily.id,
+        listId: String = inbox.id,
         date: LocalDate? = today,
         time: LocalTime? = null,
         completedAt: Instant? = null,
@@ -77,7 +77,7 @@ class RowContextMetaTest {
         assertNull(ctx.meta(task(), showDate = false).listName)
         assertEquals("Work", ctx.meta(task(listId = work.id), showDate = false).listName)
         assertNull(ctx.meta(task(listId = work.id), showDate = true, list = ListLabel.HIDDEN).listName)
-        assertEquals("Daily", ctx.meta(task(), showDate = true, list = ListLabel.ALWAYS).listName)
+        assertEquals("Inbox", ctx.meta(task(), showDate = true, list = ListLabel.ALWAYS).listName)
     }
 
     @Test

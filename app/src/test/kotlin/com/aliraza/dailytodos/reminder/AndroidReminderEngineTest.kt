@@ -51,7 +51,7 @@ class AndroidReminderEngineTest {
         kind = kind,
         dueDate = dueDate,
         dueTime = LocalTime.of(16, 0),
-        listName = "Daily",
+        listName = "Inbox",
         clockFormat = ClockFormat.H12,
     )
 
@@ -110,7 +110,7 @@ class AndroidReminderEngineTest {
         poster().post(content("a", "Call bank"), false)
         val notification = shadowOf(notificationManager).allNotifications.single()
         assertEquals("Call bank", notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
-        assertEquals("Today 4:00 PM · Daily", notification.text().toString())
+        assertEquals("Today 4:00 PM · Inbox", notification.text().toString())
     }
 
     @Test
@@ -118,7 +118,7 @@ class AndroidReminderEngineTest {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         poster().post(content("a", "Renew passport", ReminderKind.OVERDUE, dueDate = today.minusDays(1)), false)
         val text = shadowOf(notificationManager).allNotifications.single().text() as Spanned
-        assertEquals("Overdue · Tue 4:00 PM · Daily", text.toString())
+        assertEquals("Overdue · Tue 4:00 PM · Inbox", text.toString())
         val bold = text.getSpans(0, text.length, StyleSpan::class.java).single()
         assertEquals(Typeface.BOLD, bold.style)
         assertEquals(0 until "Overdue".length, text.getSpanStart(bold) until text.getSpanEnd(bold))

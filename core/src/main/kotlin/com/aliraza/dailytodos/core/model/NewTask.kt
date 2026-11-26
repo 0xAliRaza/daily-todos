@@ -7,6 +7,7 @@ import java.time.LocalTime
  * A task about to be created, usually from the quick-add line.
  *
  * @property listId the list it goes into; null means the default list.
+ * @property repeat how it repeats; the parser gives a repeating task a date, its first occurrence.
  * @property useDefaultDate false when the user tapped away the "tomorrow" chip.
  */
 data class NewTask(
@@ -15,6 +16,7 @@ data class NewTask(
     val priority: Priority = Priority.NONE,
     val dueDate: LocalDate? = null,
     val dueTime: LocalTime? = null,
+    val repeat: Repeat? = null,
     val notes: String = "",
     val useDefaultDate: Boolean = true,
 ) {

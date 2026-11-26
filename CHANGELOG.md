@@ -7,6 +7,9 @@ versioning.
 
 ### Added
 
+- Planned lengths: type "for 1 hour", "for 30 min" or "for 1h30", or pick one in the Duration row. The
+  Date chip and the task's row show it, the calendar draws the task that tall, and its focus timer shows
+  what is left, starts the round on it and offers Complete once the planned time is reached.
 - Repeating tasks: type "every day", "every weekday", "every mon wed", "every 2 weeks" or "every month on
   the 5th", or pick one from the Repeat chip or the task's Repeat row. Ticking one keeps a done copy for
   the day and moves the task to its next day, with undo.

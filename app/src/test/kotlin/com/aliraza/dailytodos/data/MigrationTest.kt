@@ -20,6 +20,7 @@ import com.aliraza.dailytodos.data.db.AppDatabase
 import com.aliraza.dailytodos.data.db.Migrations
 import com.aliraza.dailytodos.data.db.SettingsEntity
 import com.aliraza.dailytodos.data.db.toDomain
+import com.aliraza.dailytodos.data.db.toEntity
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.After
@@ -30,6 +31,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -218,7 +220,10 @@ class MigrationTest {
     private val versionSixSettings = "(1, '08:30', 0, 0, 30, 0, '07:00', 1, 50, 10, 40, 7, 'VIBRATE', 'DARK', " +
         "'TEAL', 1, 'H24', 'MONDAY', 0, 1, 1763460000000)"
 
-    /** Version 7 keeps every setting but the dropped "undated gets tomorrow", every task, and adds no repeat. */
+    /**
+     * Version 7 keeps every setting but the dropped "undated gets tomorrow" and every task, with no repeat
+     * and no planned length.
+     */
     @Test
     fun versionSixUpgradesWithEverythingKeptAndTheDefaultListRenamed() = runTest {
         createVersion(6) { db ->
@@ -274,6 +279,9 @@ class MigrationTest {
                 updatedAt = Instant.ofEpochMilli(2),
             )
             assertEquals(kept, task)
+            // The planned length column comes in empty and takes a plan.
+            room.tasks().update(listOf(task.copy(duration = Duration.ofMinutes(90)).toEntity()))
+            assertEquals(90, room.tasks().get("t1")!!.durationMinutes)
 
             val names = room.lists().all().associate { it.id to it.name }
             assertEquals(mapOf("default" to "Inbox", "other" to "Daily"), names)

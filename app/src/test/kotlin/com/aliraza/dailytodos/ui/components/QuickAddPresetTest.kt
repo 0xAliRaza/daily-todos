@@ -22,6 +22,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -68,6 +69,24 @@ class QuickAddPresetTest {
         state.pick(state.picks.copy(priority = Priority.P3), p1)
         assertEquals("Call bank", state.text.trim())
         assertEquals(Priority.P3, state.task().priority)
+    }
+
+    @Test
+    fun aLengthPickedInTheDateSheetReplacesTheTypedOne() {
+        val state = QuickAddState().apply { show() }.typed("Write report for 2h")
+        assertEquals(Duration.ofHours(2), state.task().duration)
+        val typed = parse(state.text).spans.filter { it.kind == SpanKind.DURATION }.map { it.range }
+        state.pick(state.picks.copy(duration = Duration.ofMinutes(45)), typed)
+        assertEquals("Write report", state.text.trim())
+        assertEquals(Duration.ofMinutes(45), state.task().duration)
+    }
+
+    @Test
+    fun clearingALengthAloneLeavesNoPlan() {
+        val state = QuickAddState().apply { show() }.typed("Read for 20 min")
+        state.noDuration(parse(state.text).spans.filter { it.kind == SpanKind.DURATION }.map { it.range })
+        assertEquals("Read", state.text.trim())
+        assertEquals(null, state.task().duration)
     }
 
     @Test

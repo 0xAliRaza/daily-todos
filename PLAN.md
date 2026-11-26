@@ -60,7 +60,8 @@ write a migration test from the first schema change.
   `due_time` (`HH:mm`, nullable), `position` (manual order), `snoozed_until` (epoch ms, nullable),
   `notified_for` (epoch ms of the reminder instant already posted, nullable), `completed_at`, `deleted_at`
   (soft delete for undo), `created_at`, `updated_at`, `list_id` (required), `repeat` (compact rule such as
-  `w/2/MO,WE`, nullable; since version 7).
+  `w/2/MO,WE`, nullable; since version 7), `duration_min` (planned length in minutes, 1 to 1440,
+  nullable; since version 7).
 - `lists`: `id`, `name`, `position`, `is_default`, `deleted_at` (soft delete, so deleting a list can be
   undone). Exactly one default list, id `default`, created on first run and named "Inbox" ("Daily" before 2026-11-26); it can be
   renamed but not deleted.
@@ -263,6 +264,8 @@ Rules:
 7. Tapping a highlighted part excludes it, and the parser accepts that exclusion on the next pass.
 8. Repeats are read as `SpanKind.REPEAT` ("every day", "every mon wed", "every month on the 5th"); a
    repeat with no date words starts on its first occurrence (today counts if its time is still ahead).
+9. A planned length is read as `SpanKind.DURATION`, only after "for" and only with a minute or hour unit
+   ("for 1h30", "for half an hour"); "Table for 2" and "for 3 days" stay text.
 
 Tests are table-driven, at least 150 rows, and include negatives ("Read Tomorrow book", "sat down with
 Sam", "May I call back").
@@ -507,6 +510,22 @@ repeating tasks. Decisions, delegated by the owner:
 10. Audit fixes: undo for the sheet's date and time and for deleting a sub-task; a half-typed sub-task is
     kept when the sheet closes; a swiped-away date pick is kept; search covers sub-tasks; Upcoming and
     the calendar follow midnight.
+
+## 10c. Planned lengths (2026-11-26)
+
+The owner asked for a length per task, typed or picked, shown in focus, with reaching it while
+focusing completing the task "with some animation". Decisions, delegated by the owner:
+
+1. Reaching the plan offers Complete (the break pane's main button, the focus-end notification's
+   action) with the plan ring filling; it never completes by itself, since completing hides the task,
+   rolls a repeat and stops its reminders.
+2. Typed only after "for" with a unit, as the proven pattern does; picked in the date sheet's Duration
+   row (15 min to 3 h) and the task sheet's. The Date chip shows it after the day.
+3. Progress counts all focus for a one-off task and today's for a repeating one, whose focus stays with
+   it across occurrences. A round starts at the set length cut to what is left; a length picked by hand
+   wins.
+4. The column joins the unreleased v7 migration and the field joins backup format 3, so neither bumps.
+5. The calendar draws a timed task as tall as its length, up to the next task's start.
 
 ## 11. Open decisions for the owner
 

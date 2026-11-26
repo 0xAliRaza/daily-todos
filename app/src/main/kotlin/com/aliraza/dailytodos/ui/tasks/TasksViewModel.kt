@@ -198,7 +198,7 @@ class TasksViewModel(
     /** Each task just added, with where it went; the shell says so when that is off the screen in front. */
     val added: SharedFlow<Placement> = addedEvents
 
-    /** Adds the task the line reads as: its date and time, priority and list, and nothing else. */
+    /** Adds the task the line reads as: its date and time, repeat, length, priority and list, and nothing else. */
     fun add(parsed: ParseResult) {
         if (parsed.title.isBlank()) return
         viewModelScope.launch {
@@ -212,6 +212,7 @@ class TasksViewModel(
                     dueDate = parsed.date,
                     dueTime = parsed.time,
                     repeat = parsed.repeat,
+                    duration = parsed.duration,
                 ),
             )
             addedEvents.tryEmit(placementOf(task))

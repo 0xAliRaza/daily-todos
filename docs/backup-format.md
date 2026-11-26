@@ -35,7 +35,7 @@ confirmation. Only files written by this app are accepted. Files from before the
   "lists": [{ "id": "default", "name": "Inbox", "position": 0, "isDefault": true }],
   "tasks": [{
     "id": "…", "listId": "default", "title": "Call bank", "notes": "", "priority": 1,
-    "dueDate": "2026-11-19", "dueTime": "16:00", "repeat": "w/1/MO,TH", "position": 0,
+    "dueDate": "2026-11-19", "dueTime": "16:00", "repeat": "w/1/MO,TH", "durationMinutes": 60, "position": 0,
     "snoozedUntil": null, "notifiedFor": null, "completedAt": null,
     "createdAt": "2026-11-18T09:00:00Z", "updatedAt": "2026-11-18T09:00:00Z"
   }],
@@ -69,6 +69,8 @@ confirmation. Only files written by this app are accepted. Files from before the
   (two-letter days from `MO` to `SU`, comma-separated, each at most once), `m/N/D` on day D (1 to 31) every N
   months, and `y/N/MM-DD` on that day every N years. N is 1 to 365 with no leading zero. A repeating task's
   `dueDate` is its current occurrence.
+- `durationMinutes` is how long a task is planned to take, 1 to 1440, or `null` for no plan; a file
+  without it reads `null`.
 - Exactly one list has `isDefault: true`.
 - Deleted tasks and lists are not exported. The running focus timer is not exported.
 - `focusSessions` holds the focus time kept per session. `focusedMs` is between 0 and the time from
@@ -80,7 +82,7 @@ confirmation. Only files written by this app are accepted. Files from before the
 Every older version still imports; each is brought up one version at a time.
 
 - Version 2 carries `settings.undatedGetsTomorrow`, which version 3 dropped: a task without a date now
-  stays undated. On import the setting is dropped. Version 2 tasks have no `repeat`.
+  stays undated. On import the setting is dropped. Version 2 tasks have no `repeat` or `durationMinutes`.
 - Version 1 also has no `focusSessions` and carries `settings.breaksEnabled`; on import the setting is
   dropped and the file is read as version 2 with no focus sessions.
 
@@ -88,7 +90,7 @@ Every older version still imports; each is brought up one version at a time.
 
 A file that is not this format, a newer version, unknown or missing fields, more than 1,000 lists, 50,000
 tasks, 200,000 sub-tasks, 1,000 history entries or 200,000 focus sessions, a file over 20 MB, blank or
-overlong text (a `repeat` over 32 characters), duplicate ids, a task in a list that does not exist, a sub-task of a task that does not
+overlong text (a `repeat` over 32 characters), a `durationMinutes` outside 1 to 1440, duplicate ids, a task in a list that does not exist, a sub-task of a task that does not
 exist, a focus session whose non-null `taskId` names a task not in the file, anything but exactly one
 default list, invalid UTF-8, and any value this app would never write.
 

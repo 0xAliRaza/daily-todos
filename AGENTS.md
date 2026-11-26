@@ -65,7 +65,8 @@ detekt and lint run with no baseline: every finding fails the build.
   day jumps the list to it.
 - Upcoming's header has one view pill: List (the default, as above), Day, 3 days, Week and Month. The
   calendar views show dated tasks; switching carries the picked day across. Timed tasks sit at their time
-  on an hour grid (tasks have no length); tasks with a date and no time sit in a "No time" row above it.
+  on an hour grid, as tall as their planned length when they have one (up to the next task's start);
+  tasks with a date and no time sit in a "No time" row above it.
   Month shows dots per day (grey for done tasks) and the picked day's tasks below, then what was done that day with the
   time focused on each, and folds to that day's week as the list scrolls. Past days are greyed.
 - Gestures: swipe a task right to open its focus timer, left to delete it (with undo). Tap opens a task,
@@ -96,6 +97,11 @@ detekt and lint run with no baseline: every finding fails the build.
   a list screen its list, the Inbox nothing. The Date chip's × or "No date" leaves the task undated, in
   its list (the Inbox by default). After an add the bar stays open, empty, its chips back on the
   screen's pre-sets.
+- A planned length, optional on any task, 1 minute to 24 hours: typed after "for" with a unit ("for 1
+  hour", "for an hour", "for 30 min", "for 90m", "for 1h30", "for 1.5 hours", "for half an hour"), or
+  picked in the date sheet's Duration row and the task sheet's Duration row. Without "for" or a unit it
+  stays text ("Read 2 hours of notes", "Table for 2", "for 3 days"). The Date chip and the row's meta line
+  show it ("Today, 4:00 PM · 1 h"). It has no effect on reminders.
 - A task with a date and no time gets the default reminder time (10:00 unless changed). One dated today
   and added after that time reminds the next morning, as overdue, not at once.
 - Repeats: "every day", "daily", "every weekday", "every mon wed", "every 2 weeks", "every month on the
@@ -143,6 +149,12 @@ detekt and lint run with no baseline: every finding fails the build.
 - Break, after focus ends: "Round done · take a break", presets 5, 10 and 15 minutes and the same kind of
   fourth (20 until then), a stepper, Skip break and Start break. The screen turns break green. The end or
   skip of a break goes back to Ready.
+- A task with a planned length: under its title "Planned 1 h", then "25 min of 1 h · 35 min left"; a thin
+  ring round the dial fills as focus covers the plan, and the next round starts cut to what is left
+  (a length picked by hand still wins). A one-off task counts all its focus, a repeating one today's.
+  When a focus round ends on or past the plan, the break pane says "Planned time reached" with Complete
+  task as its main button (the ring fills slowly, unless the phone asks for less motion), and the
+  focus-end notification adds Complete. Nothing completes by itself.
 - Stopping focus early keeps the time spent, if it is 1 minute or more. Completing the task from the timer
   ticks it off (with undo) and closes the screen. Completing or deleting the task anywhere stops its timer
   quietly and keeps the time spent.
@@ -222,7 +234,7 @@ Where a rule names a test, that test enforces it; a rule that can be checked by 
 
 ## Non-goals
 
-Habit tracking (streaks, check-ins), labels, nested projects and sections, task durations, a
+Habit tracking (streaks, check-ins), labels, nested projects and sections, a
 global quick-add or home-screen shortcut flow, keyboard shortcuts, encryption, sync, accounts,
 collaboration, AI features, points or streaks, location reminders, importers for other apps' files, and
 desktop or web versions.

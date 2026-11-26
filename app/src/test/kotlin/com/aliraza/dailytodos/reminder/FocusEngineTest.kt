@@ -53,7 +53,13 @@ class FocusEngineTest {
         val settings = SettingsRepository(db.settings()) {}
         // Every write re-runs the scheduler, as in the app.
         tasks = TaskRepository(db, clock, settings) { scheduler.run(FiredBy.CATCH_UP) }
-        timers = TimerRepository(db.timer(), db.focusSessions(), settings, clock) { scheduler.run(FiredBy.CATCH_UP) }
+        timers = TimerRepository(
+            db.timer(),
+            db.focusSessions(),
+            db.tasks(),
+            settings,
+            clock,
+        ) { scheduler.run(FiredBy.CATCH_UP) }
         val mirror = ScheduleMirror(File(folder.root, ScheduleMirror.FILE_NAME))
         val lists = ListRepository(db.lists(), clock)
         scheduler = ReminderScheduler(
@@ -106,6 +112,23 @@ class FocusEngineTest {
         assertEquals(taskId, recorded.taskId)
         assertEquals(Duration.ofMinutes(25), recorded.focused)
         assertEquals(minutes(25), recorded.endedAt)
+    }
+
+    @Test
+    fun aRoundIsCutToWhatIsLeftOfThePlanAndItsEndOffersComplete() = runTest {
+        tasks.updateTask(taskId) { it.copy(duration = Duration.ofMinutes(20)) }
+        timers.start(taskId)
+        assertEquals(minutes(20), alarm.armedAt)
+        clock.now = minutes(20)
+        scheduler.run(FiredBy.ALARM)
+        assertEquals(listOf(Alert(FocusPhase.FOCUS, taskId, "Write report", planReached = true)), signals.alerts)
+    }
+
+    @Test
+    fun aPlanLongerThanTheRoundIsNotReachedAtItsEnd() = runTest {
+        tasks.updateTask(taskId) { it.copy(duration = Duration.ofHours(1)) }
+        focusEnded()
+        assertEquals(listOf(Alert(FocusPhase.FOCUS, taskId, "Write report")), signals.alerts)
     }
 
     @Test
@@ -204,7 +227,12 @@ class FocusEngineTest {
         assertNull(sessions().single().taskId)
     }
 
-    private data class Alert(val ended: FocusPhase, val taskId: String?, val title: String)
+    private data class Alert(
+        val ended: FocusPhase,
+        val taskId: String?,
+        val title: String,
+        val planReached: Boolean = false,
+    )
 
     private class FakeSignals : FocusSignals {
         val alerts = mutableListOf<Alert>()
@@ -212,8 +240,8 @@ class FocusEngineTest {
         var progress: FocusTimer? = null
         var progressTitle: String? = null
 
-        override fun alert(ended: FocusTimer, title: String, settings: Settings) {
-            alerts += Alert(ended.phase, ended.taskId, title)
+        override fun alert(ended: FocusTimer, title: String, settings: Settings, planReached: Boolean) {
+            alerts += Alert(ended.phase, ended.taskId, title, planReached)
         }
 
         override fun syncAlert(timer: FocusTimer) {

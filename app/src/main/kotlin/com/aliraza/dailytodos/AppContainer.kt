@@ -47,7 +47,14 @@ class AppContainer(context: Context) {
     val tasks: TaskRepository by lazy { TaskRepository(database, clock, settings, onScheduleChanged) }
     val subtasks: SubtaskRepository by lazy { SubtaskRepository(database.subtasks()) }
     val timers: TimerRepository by lazy {
-        TimerRepository(database.timer(), database.focusSessions(), settings, clock, onScheduleChanged)
+        TimerRepository(
+            database.timer(),
+            database.focusSessions(),
+            database.tasks(),
+            settings,
+            clock,
+            onScheduleChanged,
+        )
     }
     val backup: BackupRepository by lazy { BackupRepository(database, settings, clock, onScheduleChanged) }
 

@@ -1,6 +1,9 @@
 package com.aliraza.dailytodos.ui.focus
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,8 +31,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.pluralStringResource
@@ -60,7 +67,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliraza.dailytodos.R
 import com.aliraza.dailytodos.core.focus.FocusPhase
 import com.aliraza.dailytodos.core.focus.FocusPresets
+import com.aliraza.dailytodos.core.focus.FocusRounds
 import com.aliraza.dailytodos.core.focus.FocusTimer
+import com.aliraza.dailytodos.core.model.PlanProgress
 import com.aliraza.dailytodos.core.model.Settings
 import com.aliraza.dailytodos.core.model.Task
 import com.aliraza.dailytodos.core.model.TimerSignal
@@ -72,6 +81,7 @@ import com.aliraza.dailytodos.ui.components.ButtonColors
 import com.aliraza.dailytodos.ui.components.PillChoice
 import com.aliraza.dailytodos.ui.components.PillTone
 import com.aliraza.dailytodos.ui.components.RoundCheck
+import com.aliraza.dailytodos.ui.components.reducedMotion
 import com.aliraza.dailytodos.ui.components.rememberTick
 import com.aliraza.dailytodos.ui.components.timeLabel
 import com.aliraza.dailytodos.ui.theme.body
@@ -112,15 +122,23 @@ fun FocusScreen(
 ) {
     val task by remember(taskId) { viewModel.task(taskId) }.collectAsStateWithLifecycle(null)
     val focused by remember(taskId) { viewModel.focused(taskId) }.collectAsStateWithLifecycle(TaskFocusTotal.None)
+    val plan by remember(taskId) { viewModel.plan(taskId) }.collectAsStateWithLifecycle(null)
     val timer by viewModel.timer.collectAsStateWithLifecycle()
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val stored by viewModel.settings.collectAsStateWithLifecycle()
+    // A length picked here wins for the next round; until then it is the set one, cut to the plan's rest.
+    var chosen by rememberSaveable(taskId) { mutableStateOf<Int?>(null) }
+    val settings = stored.copy(focusMinutes = chosen ?: plan?.roundMinutes(stored.focusMinutes) ?: stored.focusMinutes)
     val current = task
     LaunchedEffect(current?.deletedAt) { if (current?.deletedAt != null) onGone() }
     if (current == null) return
     val now by rememberNow(viewModel, timer)
     val mood = moodOf(timer, taskId)
-    val length = lengthPicker(mood, settings, viewModel)
+    val length = lengthPicker(mood, settings, viewModel) { minutes ->
+        chosen = minutes
+        viewModel.setFocusMinutes(minutes)
+    }
     val tint = focusTint(mood.isBreak)
+    val reached = plan?.reached == true && mood == Mood.BREAK_TIME
     BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
@@ -133,10 +151,12 @@ fun FocusScreen(
                     Spacer(Modifier.weight(1f))
                     KeepScreenOnToggle(settings.keepScreenOn, viewModel::setKeepScreenOn, tone = tint.pill)
                 }
-                TaskHeader(current, focusHeadline(mood, focused.focused, focused.sessions), onComplete)
+                TaskHeader(current, focusHeadline(mood, focused.focused, focused.sessions, plan), onComplete)
             }
-            Middle(mood, timer, settings, now, viewModel, length, focused, tint)
-            Controls(mood, timer, settings, now, viewModel, taskId, tint)
+            Middle(mood, timer, settings, now, viewModel, length, focused, tint, planShare(plan, mood, timer, now))
+            Controls(mood, timer, settings, now, viewModel, taskId, tint, onComplete.takeIf { reached }) {
+                chosen = null
+            }
         }
     }
 }
@@ -164,6 +184,7 @@ private fun Middle(
     length: LengthPicker?,
     focused: TaskFocusTotal,
     tint: FocusTint,
+    planShare: Float?,
 ) {
     val reading = dialReading(mood, timer, settings, now)
     Column(
@@ -171,9 +192,9 @@ private fun Middle(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(MIDDLE_GAP),
     ) {
-        if (mood == Mood.BREAK_TIME) RoundDoneChip()
+        if (mood == Mood.BREAK_TIME) RoundDoneChip(reached = planShare == 1f)
         val caption = captionText(dialCaption(mood, timer), endsAt(now, reading, viewModel))
-        DialRow(reading, caption, tint, length)
+        DialRow(reading, caption, tint, length, planShare)
         if (length != null) {
             PillChoice(
                 length.presets.distinct(),
@@ -202,6 +223,8 @@ private fun Controls(
     viewModel: FocusViewModel,
     taskId: String,
     tint: FocusTint,
+    onComplete: (() -> Unit)?,
+    onStarted: () -> Unit,
 ) {
     val activeTitle by viewModel.activeTitle.collectAsStateWithLifecycle()
     Column(
@@ -214,14 +237,13 @@ private fun Controls(
                 viewModel::setSignal,
                 endsAt = endsAt(now, dialReading(mood, timer, settings, now), viewModel),
                 otherTask = activeTitle.takeIf { timer.isActive && timer.taskId != taskId },
-                onStart = { viewModel.start(taskId) },
+                onStart = {
+                    viewModel.start(taskId, settings.focusMinutes)
+                    onStarted()
+                },
             )
 
-            Mood.BREAK_TIME -> ButtonPair(
-                Action(stringResource(R.string.focus_skip_break), AppIcons.Skip, viewModel::skipBreak),
-                Action(stringResource(R.string.focus_start_break), AppIcons.Play, viewModel::startBreak),
-                tint,
-            )
+            Mood.BREAK_TIME -> BreakControls(viewModel, tint, onComplete)
 
             Mood.FOCUSING, Mood.ON_BREAK -> RunningControls(viewModel, timer, tint)
         }
@@ -253,16 +275,24 @@ private fun rememberNow(viewModel: FocusViewModel, timer: FocusTimer): State<Ins
         }
     }
 
-/** The length that can still be changed: the focus while ready, the break while it waits; none while running. */
+/**
+ * The length that can still be changed: the focus while ready, the break while it waits; none while running.
+ * [onFocus] takes a picked focus length.
+ */
 @Composable
-private fun lengthPicker(mood: Mood, settings: Settings, viewModel: FocusViewModel): LengthPicker? = when (mood) {
+private fun lengthPicker(
+    mood: Mood,
+    settings: Settings,
+    viewModel: FocusViewModel,
+    onFocus: (Int) -> Unit,
+): LengthPicker? = when (mood) {
     Mood.READY -> LengthPicker(
         settings.focusMinutes,
         Settings.FOCUS_MINUTES_RANGE,
         FOCUS_STEP,
         FocusPresets.FOCUS + settings.focusCustomMinutes,
         stringResource(R.string.focus_label),
-        viewModel::setFocusMinutes,
+        onFocus,
     )
 
     Mood.BREAK_TIME -> LengthPicker(
@@ -319,20 +349,51 @@ private fun headlineText(headline: FocusHeadline): String = when (headline) {
     is FocusHeadline.Round -> headline.focusedBefore?.let {
         stringResource(R.string.focus_round_so_far, headline.round, focusDuration(it))
     } ?: stringResource(R.string.focus_round_number, headline.round)
+
+    is FocusHeadline.Plan -> planText(headline.progress)
 }
 
-/** Focus has ended and the break waits: a green chip says so above the dial. */
+/** "Planned 1 h", "25 min of 1 h · 35 min left", "1 h of 1 h · planned time reached". */
 @Composable
-private fun RoundDoneChip() {
+private fun planText(plan: PlanProgress): String {
+    val planned = focusDuration(plan.planned)
+    return when {
+        plan.focused < FocusRounds.MIN_SESSION -> stringResource(R.string.focus_plan_planned, planned)
+        plan.reached -> stringResource(R.string.focus_plan_done, focusDuration(plan.focused), planned)
+        else -> stringResource(R.string.focus_plan_left, focusDuration(plan.focused), planned, focusDuration(plan.left))
+    }
+}
+
+/**
+ * The share of the plan the ring shows: the focus kept so far, plus the round under way while this task's
+ * focus runs, so the ring grows with the dial. Null with no plan.
+ */
+private fun planShare(plan: PlanProgress?, mood: Mood, timer: FocusTimer, now: Instant): Float? {
+    plan ?: return null
+    val running = if (mood == Mood.FOCUSING) FocusRounds.focused(timer, now) else Duration.ZERO
+    return plan.copy(focused = plan.focused + running).fraction
+}
+
+/**
+ * Focus has ended and the break waits: a green chip says so above the dial, or, once the task's focus has
+ * covered its plan, that the planned time is reached.
+ */
+@Composable
+private fun RoundDoneChip(reached: Boolean) {
     val tokens = MaterialTheme.tokens
     Row(
         Modifier.height(32.dp).clip(CircleShape).background(tokens.restContainer).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(AppIcons.Cup, null, tint = tokens.onRestContainer, modifier = Modifier.size(18.dp))
+        Icon(
+            if (reached) AppIcons.Check else AppIcons.Cup,
+            null,
+            tint = tokens.onRestContainer,
+            modifier = Modifier.size(18.dp),
+        )
         Text(
-            stringResource(R.string.focus_round_done),
+            stringResource(if (reached) R.string.focus_plan_reached else R.string.focus_round_done),
             style = MaterialTheme.typography.button,
             fontWeight = FontWeight.Bold,
             color = tokens.onRestContainer,
@@ -376,10 +437,10 @@ private val STEP_GAP = 4.dp
  * enough for all three to fit on a 360dp phone; while a round runs it grows.
  */
 @Composable
-private fun DialRow(reading: DialReading, caption: Caption, tint: FocusTint, length: LengthPicker?) {
+private fun DialRow(reading: DialReading, caption: Caption, tint: FocusTint, length: LengthPicker?, planShare: Float?) {
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         if (length == null) {
-            Dial(reading, tint.arc, caption, min(RUNNING_DIAL, maxWidth - GUTTER * 2))
+            Dial(reading, tint.arc, caption, min(RUNNING_DIAL, maxWidth - GUTTER * 2), planShare)
         } else {
             val dial = min(SETTLED_DIAL, maxWidth - (STEP_BUTTON + STEP_GAP) * 2)
             Row(
@@ -390,7 +451,7 @@ private fun DialRow(reading: DialReading, caption: Caption, tint: FocusTint, len
                     stringResource(R.string.focus_step_less, length.step),
                     pluralStringResource(R.plurals.focus_minutes_less, length.step, length.step),
                 ) { length.onChange(stepDown(length.minutes, length.step)) }
-                Dial(reading, tint.arc, caption, dial, Modifier.dialInput(rememberDialInput(length)))
+                Dial(reading, tint.arc, caption, dial, planShare, Modifier.dialInput(rememberDialInput(length)))
                 StepButton(
                     stringResource(R.string.focus_step_more, length.step),
                     pluralStringResource(R.plurals.focus_minutes_more, length.step, length.step),
@@ -426,16 +487,31 @@ private val FULL_TIME_DIAL = 260.dp
 
 /**
  * The dial: a solid arc of the round's progress (see [DialReading]) on the fill's track, in [arc], with a
- * tick every five minutes just inside. The time and one caption sit in the middle. [modifier] carries the
- * touch input while the length can be set.
+ * tick every five minutes just inside. The time and one caption sit in the middle. A task with a planned
+ * length gets a thin ring round it, filling as its focus covers the plan ([planShare]); it fills slowly,
+ * so reaching the plan shows, except when the phone asks for less motion. [modifier] carries the touch
+ * input while the length can be set.
  */
 @Composable
-private fun Dial(reading: DialReading, arc: Color, caption: Caption, size: Dp, modifier: Modifier = Modifier) {
+private fun Dial(
+    reading: DialReading,
+    arc: Color,
+    caption: Caption,
+    size: Dp,
+    planShare: Float?,
+    modifier: Modifier = Modifier,
+) {
     val tokens = MaterialTheme.tokens
     val sweep by animateFloatAsState(reading.sweep, label = "dial")
+    val fill = if (reducedMotion()) snap() else tween<Float>(PLAN_FILL_MS, easing = FastOutSlowInEasing)
+    val plan by animateFloatAsState(planShare ?: 0f, fill, label = "plan")
     val timer = MaterialTheme.typography.timer
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) { drawDial(sweep, arc, tokens.fill, tokens.ink3) }
+        Canvas(Modifier.fillMaxSize()) {
+            val margin = if (planShare == null) 0f else this.size.minDimension * PLAN_INSET_SHARE
+            if (planShare != null) drawPlan(plan, arc, tokens.fill)
+            inset(margin) { drawDial(sweep, arc, tokens.fill, tokens.ink3) }
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 countdown(reading.left),
@@ -454,6 +530,24 @@ private fun Dial(reading: DialReading, arc: Color, caption: Caption, size: Dp, m
                 color = if (caption.tinted) arc else tokens.ink2,
             )
         }
+    }
+}
+
+private const val PLAN_FILL_MS = 900
+
+/** The plan's ring and the gap inside it, as shares of the dial's width; the dial draws inside them. */
+private const val PLAN_STROKE_SHARE = 4f / 280f
+private const val PLAN_INSET_SHARE = 11f / 280f
+
+/** The plan's thin ring at the dial's edge: its track, and the share done from the top. */
+private fun DrawScope.drawPlan(share: Float, arc: Color, track: Color) {
+    val stroke = size.minDimension * PLAN_STROKE_SHARE
+    val ring = Size(size.minDimension - stroke, size.minDimension - stroke)
+    val topLeft = Offset(stroke / 2, stroke / 2)
+    val style = Stroke(width = stroke, cap = StrokeCap.Round)
+    drawArc(track, 0f, FULL_CIRCLE, useCenter = false, topLeft = topLeft, size = ring, style = style)
+    if (share > 0f) {
+        drawArc(arc, START_ANGLE, FULL_CIRCLE * share, useCenter = false, topLeft = topLeft, size = ring, style = style)
     }
 }
 
@@ -526,6 +620,32 @@ private fun CentredMeta(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * The break waits: Skip break and Start break, or, once the plan is reached ([onComplete] set), Complete
+ * task as the main button above them both.
+ */
+@Composable
+private fun BreakControls(viewModel: FocusViewModel, tint: FocusTint, onComplete: (() -> Unit)?) {
+    val skip = Action(stringResource(R.string.focus_skip_break), AppIcons.Skip, viewModel::skipBreak)
+    val start = Action(stringResource(R.string.focus_start_break), AppIcons.Play, viewModel::startBreak)
+    if (onComplete == null) {
+        ButtonPair(skip, start, tint)
+        return
+    }
+    val tick = rememberTick(HapticFeedbackType.Confirm)
+    AppButton(
+        stringResource(R.string.focus_complete),
+        onClick = {
+            tick()
+            onComplete()
+        },
+        colors = tint.primary,
+        modifier = Modifier.fillMaxWidth().height(TIMER_BUTTON),
+        icon = AppIcons.Check,
+    )
+    ButtonPair(skip, start, tint, primaryColors = AppButtons.neutral())
+}
+
 /** Pause or Resume as the main button; Stop keeps the focus spent, End break goes straight back to ready. */
 @Composable
 private fun RunningControls(viewModel: FocusViewModel, timer: FocusTimer, tint: FocusTint) {
@@ -580,9 +700,14 @@ private class Action(val text: String, val icon: ImageVector, val onClick: () ->
 private val TIMER_BUTTON = 56.dp
 private const val PRIMARY_WEIGHT = 1.4f
 
-/** A quiet [secondary] on the fill beside a wider [primary] in the screen's tint. */
+/** A quiet [secondary] on the fill beside a wider [primary] in the screen's tint, or in [primaryColors]. */
 @Composable
-private fun ButtonPair(secondary: Action, primary: Action, tint: FocusTint) {
+private fun ButtonPair(
+    secondary: Action,
+    primary: Action,
+    tint: FocusTint,
+    primaryColors: ButtonColors = tint.primary,
+) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         AppButton(
             secondary.text,
@@ -594,7 +719,7 @@ private fun ButtonPair(secondary: Action, primary: Action, tint: FocusTint) {
         AppButton(
             primary.text,
             primary.onClick,
-            tint.primary,
+            primaryColors,
             Modifier.weight(PRIMARY_WEIGHT).height(TIMER_BUTTON),
             icon = primary.icon,
         )

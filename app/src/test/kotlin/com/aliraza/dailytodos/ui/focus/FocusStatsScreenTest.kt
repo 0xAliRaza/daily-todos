@@ -37,7 +37,7 @@ class FocusStatsScreenTest {
     private val settings = SettingsRepository(db.settings()) {}
     private val lists = ListRepository(db.lists(), clock)
     private val tasks = TaskRepository(db, clock, settings) {}
-    private val timers = TimerRepository(db.timer(), db.focusSessions(), settings, clock) {}
+    private val timers = TimerRepository(db.timer(), db.focusSessions(), db.tasks(), settings, clock) {}
     private val viewModels = TestViewModels()
 
     /** The ViewModel's reads stop before the database closes under them. */

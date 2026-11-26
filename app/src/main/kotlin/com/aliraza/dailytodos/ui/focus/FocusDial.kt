@@ -2,6 +2,7 @@ package com.aliraza.dailytodos.ui.focus
 
 import com.aliraza.dailytodos.core.focus.FocusPhase
 import com.aliraza.dailytodos.core.focus.FocusTimer
+import com.aliraza.dailytodos.core.model.PlanProgress
 import com.aliraza.dailytodos.core.model.Settings
 import java.time.Duration
 import java.time.Instant
@@ -76,13 +77,18 @@ internal sealed interface FocusHeadline {
     data class Total(val focused: Duration, val rounds: Int) : FocusHeadline
 
     data class Round(val round: Int, val focusedBefore: Duration?) : FocusHeadline
+
+    /** A task with a planned length, between rounds: how far its focus has come towards it. */
+    data class Plan(val progress: PlanProgress) : FocusHeadline
 }
 
-internal fun focusHeadline(mood: Mood, focused: Duration, rounds: Int): FocusHeadline = when {
-    mood == Mood.FOCUSING -> FocusHeadline.Round(rounds + 1, focused.takeIf { rounds > 0 })
-    rounds == 0 -> FocusHeadline.None
-    else -> FocusHeadline.Total(focused, rounds)
-}
+internal fun focusHeadline(mood: Mood, focused: Duration, rounds: Int, plan: PlanProgress? = null): FocusHeadline =
+    when {
+        mood == Mood.FOCUSING -> FocusHeadline.Round(rounds + 1, focused.takeIf { rounds > 0 })
+        plan != null -> FocusHeadline.Plan(plan)
+        rounds == 0 -> FocusHeadline.None
+        else -> FocusHeadline.Total(focused, rounds)
+    }
 
 /** One step shorter, snapped to a whole multiple of [step]: 11 → 10 → 5, rather than 11 → 6 → 1. */
 internal fun stepDown(minutes: Int, step: Int): Int = ((minutes - 1) / step) * step

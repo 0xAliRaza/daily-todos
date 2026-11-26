@@ -30,7 +30,7 @@ class FocusPickTest {
     private val db = AppDatabase.inMemory(ApplicationProvider.getApplicationContext())
     private val settings = SettingsRepository(db.settings()) {}
     private val tasks = TaskRepository(db, clock, settings) {}
-    private val timers = TimerRepository(db.timer(), db.focusSessions(), settings, clock) {}
+    private val timers = TimerRepository(db.timer(), db.focusSessions(), db.tasks(), settings, clock) {}
     private val lists = ListRepository(db.lists(), clock)
     private val viewModels = TestViewModels()
     private val vm = viewModels.add { FocusViewModel(timers, tasks, lists, settings, clock) }

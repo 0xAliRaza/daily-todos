@@ -266,11 +266,12 @@ interface FocusSessionDao {
     @Query("SELECT * FROM focus_sessions ORDER BY ended_at, id")
     suspend fun all(): List<FocusSessionEntity>
 
+    /** A task's focus in sessions that ended at or after [from]. */
     @Query(
         "SELECT COALESCE(SUM(focused_ms), 0) AS focusedMs, COUNT(*) AS sessions FROM focus_sessions " +
-            "WHERE task_id = :taskId",
+            "WHERE task_id = :taskId AND ended_at >= :from",
     )
-    fun observeForTask(taskId: String): Flow<TaskFocusRow>
+    fun observeForTask(taskId: String, from: Instant): Flow<TaskFocusRow>
 
     /** Sessions that ended at or after [from] and before [until]. */
     @Query("SELECT * FROM focus_sessions WHERE ended_at >= :from AND ended_at < :until ORDER BY ended_at, id")

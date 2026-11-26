@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +66,7 @@ import com.aliraza.dailytodos.ui.components.AppButtons
 import com.aliraza.dailytodos.ui.components.AppIcons
 import com.aliraza.dailytodos.ui.components.AppSheet
 import com.aliraza.dailytodos.ui.components.DEFAULT_PICK_HOUR
+import com.aliraza.dailytodos.ui.components.DURATION_PRESETS
 import com.aliraza.dailytodos.ui.components.DateTone
 import com.aliraza.dailytodos.ui.components.DueChoice
 import com.aliraza.dailytodos.ui.components.DueDateContent
@@ -77,6 +79,7 @@ import com.aliraza.dailytodos.ui.components.repeatLabel
 import com.aliraza.dailytodos.ui.components.repeatPresets
 import com.aliraza.dailytodos.ui.components.rowDivider
 import com.aliraza.dailytodos.ui.components.timeLabel
+import com.aliraza.dailytodos.ui.focus.focusDuration
 import com.aliraza.dailytodos.ui.focus.focusTotal
 import com.aliraza.dailytodos.ui.theme.body
 import com.aliraza.dailytodos.ui.theme.button
@@ -84,6 +87,7 @@ import com.aliraza.dailytodos.ui.theme.groupLabel
 import com.aliraza.dailytodos.ui.theme.sheetTitle
 import com.aliraza.dailytodos.ui.theme.tokens
 import kotlinx.coroutines.delay
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -117,10 +121,10 @@ fun TaskSheet(
             BackHandler { dating = false }
             DueDateContent(
                 title = current.title,
-                initial = DueChoice(current.dueDate, current.dueTime),
+                initial = DueChoice(current.dueDate, current.dueTime, current.duration),
                 today = now.toLocalDate(),
                 withTime = true,
-                onPick = { choice -> viewModel.setWhen(current.id, choice.date, choice.time) },
+                onPick = { choice -> applyDue(viewModel, current, choice) },
                 onClose = { dating = false },
                 onBack = { dating = false },
             )
@@ -128,6 +132,12 @@ fun TaskSheet(
             TaskDetails(viewModel, current, now, focused, onFocus, onDate = { dating = true }, onDismiss)
         }
     }
+}
+
+/** The date sheet's pick: the length as a plain edit, the date and time with undo. */
+private fun applyDue(viewModel: TasksViewModel, task: Task, choice: DueChoice) {
+    if (choice.duration != task.duration) viewModel.update(task.id) { it.copy(duration = choice.duration) }
+    if (choice.date != task.dueDate || choice.time != task.dueTime) viewModel.setWhen(task.id, choice.date, choice.time)
 }
 
 /** The task's title, notes, properties, sub-tasks and focus, with Focus and Delete at the bottom. */
@@ -157,7 +167,8 @@ private fun TaskDetails(
         )
         Properties(viewModel, task, lists, now, onDate, moveTo)
         Subtasks(viewModel, task.id, subtasks)
-        FocusSummary(focused)
+        // A repeating task's focus adds up over its days, so only a one-off's is set against its plan.
+        FocusSummary(focused, task.duration?.takeIf { task.repeat == null })
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -335,6 +346,7 @@ private fun Properties(
         task.dueTime?.let { timeLabel(it) } ?: stringResource(R.string.task_no_time),
         if (task.dueTime != null) dueInk else tokens.ink2,
     ) { clock = true }
+    DurationRow(task, set)
     RepeatRow(task, today, set)
     PriorityRow(task, set)
     var listMenu by remember { mutableStateOf(false) }
@@ -355,6 +367,37 @@ private fun Properties(
             onPick = { time -> viewModel.setWhen(task.id, task.dueDate ?: today, time) },
             onClear = { viewModel.setWhen(task.id, task.dueDate, null) }.takeIf { task.dueTime != null },
         )
+    }
+}
+
+/** How long the task is planned to take, picked from the date sheet's lengths; one typed stays offered. */
+@Composable
+private fun DurationRow(task: Task, set: ((Task) -> Task) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val tokens = MaterialTheme.tokens
+    val current = task.duration
+    Box {
+        DetailRow(
+            AppIcons.Hourglass,
+            tokens.ink2,
+            stringResource(R.string.date_duration),
+            current?.let { focusDuration(it) } ?: stringResource(R.string.duration_none),
+            if (current != null) tokens.ink else tokens.ink2,
+        ) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            val pick = { length: Duration? ->
+                set { it.copy(duration = length) }
+                open = false
+            }
+            DropdownMenuItem(text = { Text(stringResource(R.string.duration_none)) }, onClick = { pick(null) })
+            (listOfNotNull(current?.takeIf { it !in DURATION_PRESETS }) + DURATION_PRESETS).forEach { length ->
+                DropdownMenuItem(
+                    text = { Text(focusDuration(length)) },
+                    trailingIcon = { if (length == current) Icon(AppIcons.Check, null) },
+                    onClick = { pick(length) },
+                )
+            }
+        }
     }
 }
 
@@ -542,7 +585,7 @@ private fun NewSubtask(onAdd: (String) -> Unit) {
 
 /** "Focused 1 h 20 min · 4 sessions", or "No focus yet", over a hairline. */
 @Composable
-private fun FocusSummary(focused: TaskFocusTotal) {
+private fun FocusSummary(focused: TaskFocusTotal, planned: Duration?) {
     val tokens = MaterialTheme.tokens
     Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(1.dp).background(tokens.hairline))
     Row(
@@ -552,7 +595,18 @@ private fun FocusSummary(focused: TaskFocusTotal) {
     ) {
         Icon(AppIcons.Timer, null, tint = tokens.ink2, modifier = Modifier.size(18.dp))
         Text(
-            if (focused.sessions == 0) stringResource(R.string.sheet_focus_none) else focusTotal(focused),
+            when {
+                focused.sessions == 0 -> stringResource(R.string.sheet_focus_none)
+
+                planned != null -> stringResource(
+                    R.string.task_focus_plan_total,
+                    focusDuration(focused.focused),
+                    focusDuration(planned),
+                    pluralStringResource(R.plurals.focus_sessions, focused.sessions, focused.sessions),
+                )
+
+                else -> focusTotal(focused)
+            },
             style = MaterialTheme.typography.button,
             fontWeight = FontWeight.Medium,
             color = tokens.ink2,

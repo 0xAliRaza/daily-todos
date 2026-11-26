@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import com.aliraza.dailytodos.R
 import com.aliraza.dailytodos.core.time.nextWeekStart
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -17,8 +18,14 @@ internal fun quickDates(today: LocalDate, weekStart: DayOfWeek): List<QuickDate>
     QuickDate(R.string.date_next_week, today.nextWeekStart(weekStart)),
 )
 
-/** A due date and time as picked; no date also means no time. */
-data class DueChoice(val date: LocalDate?, val time: LocalTime?) {
+/** A due date and time as picked, and how long it is planned to take; no date also means no time. */
+data class DueChoice(val date: LocalDate?, val time: LocalTime?, val duration: Duration? = null) {
     /** A time needs a day, so picking one on an undated choice puts it on [today]. */
-    fun withTime(time: LocalTime?, today: LocalDate): DueChoice = DueChoice(date ?: today.takeIf { time != null }, time)
+    fun withTime(time: LocalTime?, today: LocalDate): DueChoice = copy(
+        date = date ?: today.takeIf { time != null },
+        time = time,
+    )
 }
+
+/** The lengths the date sheet's Duration row offers. */
+val DURATION_PRESETS: List<Duration> = listOf(15L, 30L, 45L, 60L, 90L, 120L, 180L).map(Duration::ofMinutes)

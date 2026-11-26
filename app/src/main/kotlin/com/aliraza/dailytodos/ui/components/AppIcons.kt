@@ -138,6 +138,10 @@ object AppIcons {
     )
 
     /** Three bars of a chart, for focus stats. */
+    val Hourglass = icon(
+        "Hourglass",
+        stroke("M6.5 3.5h11M6.5 20.5h11M8 3.5c0 5 8 4.5 8 8.5s-8 3.5-8 8.5M16 3.5c0 5-8 4.5-8 8.5s8 3.5 8 8.5"),
+    )
     val Stats = icon("Stats", stroke("M6 19v-6M12 19V6M18 19v-9"), stroke("M4 21h16"))
 
     /** Minus, for a stepper. */

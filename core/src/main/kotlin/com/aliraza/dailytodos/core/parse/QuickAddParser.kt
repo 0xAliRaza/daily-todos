@@ -3,7 +3,7 @@ package com.aliraza.dailytodos.core.parse
 import com.aliraza.dailytodos.core.model.Priority
 
 /**
- * Reads one typed line into a title, date, time, priority, list and repeat (PLAN.md section 7).
+ * Reads one typed line into a title, date, time, priority, list, repeat and planned length (PLAN.md section 7).
  *
  * Words are scanned left to right. At each word the matchers are tried in order and the first one whose
  * result still fits is taken: the first date and the first time win, and later ones stay in the title.
@@ -11,7 +11,8 @@ import com.aliraza.dailytodos.core.model.Priority
  */
 object QuickAddParser {
     private val matchers: List<Matcher> =
-        TagMatchers.all + RepeatMatchers.all + TimeMatchers.combined + DateMatchers.all + TimeMatchers.all
+        TagMatchers.all + RepeatMatchers.all + DurationMatchers.all + TimeMatchers.combined + DateMatchers.all +
+            TimeMatchers.all
 
     private val edgePunctuation = charArrayOf(',', ';', ':', '-', ' ')
 
@@ -37,6 +38,7 @@ object QuickAddParser {
             spans = accepted.map { Span(it.kind, charRange(tokens, it)) },
             newList = accepted.any { it.newList },
             repeat = resolved.repeat,
+            duration = accepted.firstNotNullOfOrNull { it.duration },
         )
     }
 
@@ -60,7 +62,7 @@ object QuickAddParser {
     }
 
     /**
-     * Each slot (date, time, priority, list, repeat) is filled at most once. A day part's own time gives
+     * Each slot (date, time, priority, list, repeat, duration) is filled at most once. A day part's own time gives
      * way to a clock time already read ("10pm tonight"); the first time read is the one kept.
      */
     private fun fits(candidate: Candidate, accepted: List<Candidate>): Boolean {
@@ -72,7 +74,7 @@ object QuickAddParser {
             SpanKind.DATE_TIME -> !hasDate && (!hasTime || candidate.timeYields)
             SpanKind.PRIORITY -> accepted.none { it.kind == SpanKind.PRIORITY }
             SpanKind.LIST -> accepted.none { it.kind == SpanKind.LIST }
-            SpanKind.REPEAT -> accepted.none { it.kind == SpanKind.REPEAT }
+            SpanKind.REPEAT, SpanKind.DURATION -> accepted.none { it.kind == candidate.kind }
         }
     }
 

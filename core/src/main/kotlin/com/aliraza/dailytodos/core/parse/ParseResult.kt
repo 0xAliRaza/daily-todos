@@ -3,6 +3,7 @@ package com.aliraza.dailytodos.core.parse
 import com.aliraza.dailytodos.core.model.Priority
 import com.aliraza.dailytodos.core.model.Repeat
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -25,7 +26,7 @@ data class QuickAddInput(
     val weekStart: DayOfWeek = DayOfWeek.MONDAY,
 )
 
-enum class SpanKind { DATE, TIME, DATE_TIME, PRIORITY, LIST, REPEAT }
+enum class SpanKind { DATE, TIME, DATE_TIME, PRIORITY, LIST, REPEAT, DURATION }
 
 /** A recognised part of the typed line; [range] indexes characters of the input text, inclusive. */
 data class Span(val kind: SpanKind, val range: IntRange)
@@ -45,4 +46,6 @@ data class ParseResult(
     val spans: List<Span> = emptyList(),
     val newList: Boolean = false,
     val repeat: Repeat? = null,
+    /** The planned length typed after "for" ("for 1 hour"). */
+    val duration: Duration? = null,
 )

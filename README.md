@@ -29,6 +29,8 @@ Daily Todos stays small on purpose:
 - Swipe a task right to focus on it, left to delete it. Reschedule from the task, from a multi-select, or
   every overdue task at once.
 - Pick the date, repeat, priority or list by hand while adding, or just type them.
+- Plan how long a task takes ("for 1 hour", or the Duration row): the timer counts down what is left of
+  it, offers Complete once you've focused that long, and the calendar draws the task that tall.
 - One notification per task, naming when and which list, with Complete and Snooze; overdue tasks remind
   again the next morning.
 - A Reminder health screen that checks every permission and battery setting for your phone's maker and
@@ -59,6 +61,7 @@ Daily Todos stays small on purpose:
    | `Pay rent 1 dec 9am` | 1 December at 9 AM |
    | `Plan trip #weekend-trip` | Makes the list "Weekend trip" |
    | `Gym every mon wed 7am` | Every Monday and Wednesday at 7 AM |
+   | `Write report tomorrow 4pm for 1h30` | Tomorrow at 4 PM, planned for 1 h 30 min |
 
    On Today and Upcoming the Date chip starts on today or the day you picked; tap its × for an undated
    task. A task without a date stays undated in its list (the Inbox unless you tag one) and never
@@ -75,7 +78,7 @@ Daily Todos stays small on purpose:
 
 ## What it does not do
 
-Habit tracking (streaks, check-ins), labels, nested projects or sections, task durations, home-screen
+Habit tracking (streaks, check-ins), labels, nested projects or sections, home-screen
 quick add, keyboard shortcuts, encryption, sync, accounts, collaboration, AI features, points or streaks,
 location reminders, importing other apps' files, and desktop or web versions.
 

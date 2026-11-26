@@ -63,6 +63,8 @@ data class BackupTask(
     val dueTime: String?,
     /** The repeat in its storage form ([com.aliraza.dailytodos.core.model.Repeat.encode]); null repeats never. */
     val repeat: String? = null,
+    /** The planned length in minutes, 1 to 1440; null when none is planned. */
+    val durationMinutes: Int? = null,
     val position: Long,
     val snoozedUntil: String?,
     val notifiedFor: String?,

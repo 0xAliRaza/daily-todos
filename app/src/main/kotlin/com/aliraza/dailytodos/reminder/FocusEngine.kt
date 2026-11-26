@@ -16,8 +16,11 @@ fun interface TimerStep {
 
 /** What the timer shows outside the app. [title] is the title of the timer's task. */
 interface FocusSignals {
-    /** The alert for a round that just ended, [ended] as it was when it ended. */
-    fun alert(ended: FocusTimer, title: String, settings: Settings)
+    /**
+     * The alert for a round that just ended, [ended] as it was when it ended. [planReached] says the task's
+     * focus has now covered its planned length, so the alert offers to complete it.
+     */
+    fun alert(ended: FocusTimer, title: String, settings: Settings, planReached: Boolean = false)
 
     /** Removes the last round's alert once its next step no longer applies to [timer]. */
     fun syncAlert(timer: FocusTimer)
@@ -41,10 +44,10 @@ class FocusEngine(
         if (step.timer != before) timers.save(step.timer)
         val ended = step.ended
         if (ended != null) {
-            if (ended.phase == FocusPhase.FOCUS) {
-                timers.record(ended.taskId, ended.roundLength ?: Duration.ZERO, ended.endsAt ?: now)
-            }
-            signals.alert(ended, title(ended.taskId), settings)
+            val focusEnded = ended.phase == FocusPhase.FOCUS
+            if (focusEnded) timers.record(ended.taskId, ended.roundLength ?: Duration.ZERO, ended.endsAt ?: now)
+            val reached = focusEnded && ended.taskId?.let { timers.planFor(it)?.reached } == true
+            signals.alert(ended, title(ended.taskId), settings, reached)
         } else {
             signals.syncAlert(step.timer)
         }

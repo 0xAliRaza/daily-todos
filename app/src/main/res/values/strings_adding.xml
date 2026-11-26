@@ -19,6 +19,10 @@
     <string name="date_time">Time</string>
     <string name="date_add_time">Add time</string>
     <string name="date_clear_time">Clear the time</string>
+    <string name="date_duration">Duration</string>
+    <string name="duration_none">None</string>
+    <string name="date_add_duration">Add duration</string>
+    <string name="date_clear_duration">Clear the duration</string>
 
     <!-- Calendar -->
     <string name="calendar_more">+%1$d</string>

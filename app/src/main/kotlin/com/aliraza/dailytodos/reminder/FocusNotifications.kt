@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 class AndroidFocusSignals(private val context: Context, private val signal: EndSignal) : FocusSignals {
     private val manager = NotificationManagerCompat.from(context)
 
-    override fun alert(ended: FocusTimer, title: String, settings: Settings) {
+    override fun alert(ended: FocusTimer, title: String, settings: Settings, planReached: Boolean) {
         if (!context.canPostNotifications()) return
         NotificationChannels.ensure(context)
         val focusEnded = ended.phase == FocusPhase.FOCUS
@@ -39,7 +39,9 @@ class AndroidFocusSignals(private val context: Context, private val signal: EndS
             .setSmallIcon(R.drawable.ic_stat_daily)
             .setColor(context.getColor(if (focusEnded) R.color.notification_rest else R.color.notification_accent))
             .setContentTitle(
-                if (focusEnded) {
+                if (planReached) {
+                    context.getString(R.string.focus_plan_reached)
+                } else if (focusEnded) {
                     context.getString(R.string.focus_alert_focus_done, minutes)
                 } else {
                     context.getString(R.string.focus_alert_break_done)
@@ -56,7 +58,10 @@ class AndroidFocusSignals(private val context: Context, private val signal: EndS
                     putString(EXTRA_TASK, ended.taskId)
                 },
             )
-        // Nothing runs while an alert is up, so it never offers Stop.
+        // Nothing runs while an alert is up, so it never offers Stop. A reached plan leads with Complete.
+        if (planReached) {
+            builder.addAction(0, context.getString(R.string.focus_complete), action(FocusAction.COMPLETE, ended.taskId))
+        }
         if (focusEnded) {
             builder.addAction(0, context.getString(R.string.focus_start_break), action(FocusAction.START_BREAK))
             builder.addAction(0, context.getString(R.string.focus_skip_break), action(FocusAction.SKIP_BREAK))
@@ -160,7 +165,7 @@ class AndroidFocusSignals(private val context: Context, private val signal: EndS
 }
 
 /** [SHOW] is not a button: it re-posts the countdown after it was swiped away. */
-enum class FocusAction { START_FOCUS, START_BREAK, SKIP_BREAK, PAUSE, RESUME, STOP, SHOW }
+enum class FocusAction { START_FOCUS, START_BREAK, SKIP_BREAK, PAUSE, RESUME, STOP, SHOW, COMPLETE }
 
 /** The timer's notification buttons. Each goes through the timer repository, which re-runs the scheduler. */
 class FocusActionReceiver : BroadcastReceiver() {
@@ -185,6 +190,9 @@ class FocusActionReceiver : BroadcastReceiver() {
                     FocusAction.RESUME -> timers.resume()
 
                     FocusAction.STOP -> timers.stop()
+
+                    // The task's own complete path, as a reminder's Complete; its timer then stops quietly.
+                    FocusAction.COMPLETE -> if (taskId != null) container.tasks.completions.complete(listOf(taskId))
 
                     // A scheduler run re-posts the countdown, with its task's title.
                     FocusAction.SHOW -> container.scheduler.run(FiredBy.CATCH_UP)

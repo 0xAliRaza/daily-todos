@@ -86,6 +86,7 @@ class BackupCodecTest {
                 dueDate = LocalDate.of(2026, 11, 23),
                 dueTime = LocalTime.of(8, 0),
                 repeat = Repeat.Weekly(2, setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)),
+                duration = Duration.ofMinutes(45),
                 position = 4,
                 createdAt = Instant.parse("2026-11-18T09:02:00Z"),
                 updatedAt = Instant.parse("2026-11-18T09:02:00Z"),
@@ -144,6 +145,7 @@ class BackupCodecTest {
         assertEquals(JsonPrimitive("daily-todos-backup"), root["format"])
         assertEquals(JsonPrimitive(3), root["version"])
         assertTrue(valid().contains("\"repeat\": \"w/2/MO,WE\""))
+        assertTrue(valid().contains("\"durationMinutes\": 45"))
         assertTrue(valid().contains("\"dueTime\": \"16:00\""))
         assertTrue(valid().contains("\"dueDate\": \"2026-11-19\""))
     }
@@ -162,8 +164,8 @@ class BackupCodecTest {
         assertRejected(RejectReason.NOT_A_BACKUP, edited { JsonObject(it + ("format" to JsonPrimitive("other"))) })
     }
 
-    /** What a file from before version 3 holds: the sample without repeats, which those files lack. */
-    private val sampleWithoutRepeats = sample.copy(tasks = sample.tasks.map { it.copy(repeat = null) })
+    /** What a file from before version 3 holds: the sample without repeats and lengths, which those lack. */
+    private val sampleWithoutRepeats = sample.copy(tasks = sample.tasks.map { it.copy(repeat = null, duration = null) })
 
     /**
      * The sample as version [version] wrote it: settings carry the "undated tasks get tomorrow" switch and
@@ -172,7 +174,9 @@ class BackupCodecTest {
     private fun beforeVersionThree(version: Int, settings: Map<String, JsonPrimitive> = emptyMap()): String =
         edited { root ->
             val old = root.getValue("settings").jsonObject + ("undatedGetsTomorrow" to JsonPrimitive(false)) + settings
-            val tasks = root.getValue("tasks").jsonArray.map { JsonObject(it.jsonObject - "repeat") }
+            val tasks = root.getValue(
+                "tasks",
+            ).jsonArray.map { JsonObject(it.jsonObject - "repeat" - "durationMinutes") }
             JsonObject(
                 root + mapOf(
                     "version" to JsonPrimitive(version),
@@ -219,7 +223,26 @@ class BackupCodecTest {
             val tasks = root.getValue("tasks").jsonArray.map { JsonObject(it.jsonObject - "repeat") }
             JsonObject(root + ("tasks" to JsonArray(tasks)))
         }
-        assertEquals(BackupReadResult.Accepted(sampleWithoutRepeats), BackupCodec.decode(older))
+        val expected = sample.copy(tasks = sample.tasks.map { it.copy(repeat = null) })
+        assertEquals(BackupReadResult.Accepted(expected), BackupCodec.decode(older))
+    }
+
+    @Test
+    fun aTaskWithoutADurationFieldHasNoPlannedLength() {
+        val older = edited { root ->
+            val tasks = root.getValue("tasks").jsonArray.map { JsonObject(it.jsonObject - "durationMinutes") }
+            JsonObject(root + ("tasks" to JsonArray(tasks)))
+        }
+        val expected = sample.copy(tasks = sample.tasks.map { it.copy(duration = null) })
+        assertEquals(BackupReadResult.Accepted(expected), BackupCodec.decode(older))
+    }
+
+    @Test
+    fun refusesLengthsThisAppNeverWrites() {
+        listOf(0, -30, 1441, Int.MAX_VALUE).forEach { minutes ->
+            val bad = file { f -> f.copy(tasks = f.tasks.map { it.copy(durationMinutes = minutes) }) }
+            assertRejected(RejectReason.INVALID, bad)
+        }
     }
 
     @Test

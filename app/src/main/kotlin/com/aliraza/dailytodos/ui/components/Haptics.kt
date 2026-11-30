@@ -7,7 +7,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 
 /**
  * The one way the app gives haptic feedback: a short tick that does nothing when haptics are off in
- * settings. Used for completing a task, the timer's steppers, presets and start, and swipe thresholds.
+ * settings. Used for completing a task and swipe thresholds.
  */
 @Composable
 fun rememberTick(type: HapticFeedbackType = HapticFeedbackType.SegmentTick): () -> Unit {

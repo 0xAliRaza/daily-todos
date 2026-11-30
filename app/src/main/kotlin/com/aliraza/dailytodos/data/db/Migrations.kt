@@ -115,5 +115,32 @@ object Migrations {
         }
     }
 
-    val ALL = arrayOf(V1_TO_V2, V2_TO_V3, V3_TO_V4, V4_TO_V5, V5_TO_V6, V6_TO_V7)
+    /**
+     * Version 8: the focus timer is gone. Its stored state and recorded sessions are dropped, and settings
+     * lose its columns and the Do Not Disturb override (reminders use the standard channel), which SQLite
+     * before Android 12 can only do by rebuilding the table.
+     */
+    val V7_TO_V8 = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            val kept = "`id`, `default_reminder_time`, `date_only_gets_reminder`, `heads_up_minutes`, " +
+                "`overdue_reminders`, `overdue_reminder_time`, `theme`, `accent`, `black_background`, " +
+                "`clock_format`, `week_start`, `haptics`, `last_backup_at`"
+            db.execSQL(
+                "CREATE TABLE `settings_new` (`id` INTEGER NOT NULL, `default_reminder_time` TEXT NOT NULL, " +
+                    "`date_only_gets_reminder` INTEGER NOT NULL, `heads_up_minutes` INTEGER NOT NULL, " +
+                    "`overdue_reminders` INTEGER NOT NULL, `overdue_reminder_time` TEXT NOT NULL, " +
+                    "`theme` TEXT NOT NULL, `accent` TEXT NOT NULL DEFAULT 'INK_BLUE', " +
+                    "`black_background` INTEGER NOT NULL DEFAULT 0, `clock_format` TEXT NOT NULL DEFAULT 'H12', " +
+                    "`week_start` TEXT NOT NULL DEFAULT 'PHONE', `haptics` INTEGER NOT NULL DEFAULT 1, " +
+                    "`last_backup_at` INTEGER, PRIMARY KEY(`id`))",
+            )
+            db.execSQL("INSERT INTO `settings_new` ($kept) SELECT $kept FROM `settings`")
+            db.execSQL("DROP TABLE `settings`")
+            db.execSQL("ALTER TABLE `settings_new` RENAME TO `settings`")
+            db.execSQL("DROP TABLE IF EXISTS `timer_state`")
+            db.execSQL("DROP TABLE IF EXISTS `focus_sessions`")
+        }
+    }
+
+    val ALL = arrayOf(V1_TO_V2, V2_TO_V3, V3_TO_V4, V4_TO_V5, V5_TO_V6, V6_TO_V7, V7_TO_V8)
 }

@@ -1,6 +1,5 @@
 package com.aliraza.dailytodos.data.db
 
-import com.aliraza.dailytodos.core.focus.FocusSession
 import com.aliraza.dailytodos.core.model.Accent
 import com.aliraza.dailytodos.core.model.ClockFormat
 import com.aliraza.dailytodos.core.model.HeadsUp
@@ -13,7 +12,6 @@ import com.aliraza.dailytodos.core.model.Task
 import com.aliraza.dailytodos.core.model.TaskDuration
 import com.aliraza.dailytodos.core.model.TaskList
 import com.aliraza.dailytodos.core.model.ThemeMode
-import com.aliraza.dailytodos.core.model.TimerSignal
 import com.aliraza.dailytodos.core.model.WeekStart
 import java.time.Duration
 
@@ -77,20 +75,6 @@ fun ReminderLogEntry.toEntity() = ReminderLogEntity(
     firedBy = firedBy,
 )
 
-fun FocusSessionEntity.toDomain() = FocusSession(
-    taskId = taskId,
-    startedAt = startedAt,
-    endedAt = endedAt,
-    focused = Duration.ofMillis(focusedMs),
-)
-
-fun FocusSession.toEntity() = FocusSessionEntity(
-    taskId = taskId,
-    startedAt = startedAt,
-    endedAt = endedAt,
-    focusedMs = focused.toMillis(),
-)
-
 fun SubtaskEntity.toDomain() = Subtask(id = id, taskId = taskId, title = title, done = done, position = position)
 
 fun Subtask.toEntity() = SubtaskEntity(id = id, taskId = taskId, title = title, done = done, position = position)
@@ -101,19 +85,12 @@ fun SettingsEntity.toDomain() = Settings(
     headsUp = HeadsUp.fromMinutes(headsUpMinutes),
     overdueReminders = overdueReminders,
     overdueReminderTime = overdueReminderTime,
-    dndOverride = dndOverride,
-    focusMinutes = focusMinutes,
-    breakMinutes = breakMinutes,
-    focusCustomMinutes = focusCustomMinutes,
-    breakCustomMinutes = breakCustomMinutes,
-    timerSignal = enumOrDefault(timerSignal, TimerSignal.BOTH),
     theme = enumOrDefault(theme, ThemeMode.SYSTEM),
     accent = enumOrDefault(accent, Accent.INK_BLUE),
     blackBackground = blackBackground,
     clockFormat = enumOrDefault(clockFormat, ClockFormat.H12),
     weekStart = enumOrDefault(weekStart, WeekStart.PHONE),
     haptics = haptics,
-    keepScreenOn = keepScreenOn,
     lastBackupAt = lastBackupAt,
 )
 
@@ -123,19 +100,12 @@ fun Settings.toEntity() = SettingsEntity(
     headsUpMinutes = headsUp.minutes,
     overdueReminders = overdueReminders,
     overdueReminderTime = overdueReminderTime,
-    dndOverride = dndOverride,
-    focusMinutes = focusMinutes,
-    breakMinutes = breakMinutes,
-    focusCustomMinutes = focusCustomMinutes,
-    breakCustomMinutes = breakCustomMinutes,
-    timerSignal = timerSignal.name,
     theme = theme.name,
     accent = accent.name,
     blackBackground = blackBackground,
     clockFormat = clockFormat.name,
     weekStart = weekStart.name,
     haptics = haptics,
-    keepScreenOn = keepScreenOn,
     lastBackupAt = lastBackupAt,
 )
 

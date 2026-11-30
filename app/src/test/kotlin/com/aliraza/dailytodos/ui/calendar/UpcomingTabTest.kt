@@ -102,7 +102,7 @@ class UpcomingTabTest {
         }
         val state = tab().apply { show(UpcomingView.WEEK, today) }
         compose.setContent {
-            val ctx = rememberRowContext(viewModel, Selection(), onReschedule = {}, onFocus = {}, open = {})
+            val ctx = rememberRowContext(viewModel, Selection(), onReschedule = {}, open = {})
             UpcomingTab(viewModel, ctx, state, PaddingValues())
         }
         compose.waitForIdle()

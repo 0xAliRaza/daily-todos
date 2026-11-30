@@ -32,8 +32,7 @@ import com.aliraza.dailytodos.ui.theme.tokens
 
 /**
  * The app's one chip: a 36 dp filled button (48 dp to touch) with an icon and a label. Once [set], it
- * shows what was understood in accent-container colours, or the break's green with [tone] REST.
- * [iconTint] colours a value's icon, such as a
+ * shows what was understood in accent-container colours. [iconTint] colours a value's icon, such as a
  * priority's flag. [onClear] adds a trailing × that clears the value without opening the picker.
  */
 @Composable
@@ -46,13 +45,10 @@ fun AppChip(
     iconTint: Color? = null,
     onClear: (() -> Unit)? = null,
     clearLabel: String? = null,
-    tone: PillTone = PillTone.ACCENT,
 ) {
     val tokens = MaterialTheme.tokens
-    val (setFill, setInk) = when (tone) {
-        PillTone.ACCENT -> tokens.accentContainer to tokens.onAccentContainer
-        PillTone.REST -> tokens.restContainer to tokens.onRestContainer
-    }
+    val setFill = tokens.accentContainer
+    val setInk = tokens.onAccentContainer
     val container by animateColorAsState(if (set) setFill else tokens.fill, label = "chip")
     val ink by animateColorAsState(if (set) setInk else tokens.ink, label = "chipInk")
     Box(modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {

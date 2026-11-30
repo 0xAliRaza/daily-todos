@@ -1,6 +1,5 @@
 package com.aliraza.dailytodos.core.backup
 
-import com.aliraza.dailytodos.core.focus.FocusSession
 import com.aliraza.dailytodos.core.model.Accent
 import com.aliraza.dailytodos.core.model.ClockFormat
 import com.aliraza.dailytodos.core.model.FiredBy
@@ -14,7 +13,6 @@ import com.aliraza.dailytodos.core.model.Task
 import com.aliraza.dailytodos.core.model.TaskDuration
 import com.aliraza.dailytodos.core.model.TaskList
 import com.aliraza.dailytodos.core.model.ThemeMode
-import com.aliraza.dailytodos.core.model.TimerSignal
 import com.aliraza.dailytodos.core.model.WeekStart
 import java.time.Duration
 import java.time.Instant
@@ -32,19 +30,12 @@ internal object ToFile {
         headsUpMinutes = s.headsUp.minutes,
         overdueReminders = s.overdueReminders,
         overdueReminderTime = s.overdueReminderTime.format(hourMinute),
-        dndOverride = s.dndOverride,
-        focusMinutes = s.focusMinutes,
-        breakMinutes = s.breakMinutes,
-        focusCustomMinutes = s.focusCustomMinutes,
-        breakCustomMinutes = s.breakCustomMinutes,
-        timerSignal = s.timerSignal.name,
         theme = s.theme.name,
         accent = s.accent.name,
         blackBackground = s.blackBackground,
         clockFormat = s.clockFormat.name,
         weekStart = s.weekStart.name,
         haptics = s.haptics,
-        keepScreenOn = s.keepScreenOn,
         lastBackupAt = s.lastBackupAt?.toString(),
     )
 
@@ -72,9 +63,6 @@ internal object ToFile {
 
     fun reminder(r: ReminderLogEntry) =
         BackupReminder(r.taskId, r.dueAt.toString(), r.firedAt.toString(), r.firedBy.name)
-
-    fun session(s: FocusSession) =
-        BackupFocusSession(s.taskId, s.startedAt.toString(), s.endedAt.toString(), s.focused.toMillis())
 }
 
 /** File to domain. Every value is parsed strictly; a bad one throws [InvalidBackup] naming the field. */
@@ -88,21 +76,12 @@ internal object FromFile {
             ?: throw InvalidBackup("settings.headsUpMinutes"),
         overdueReminders = s.overdueReminders,
         overdueReminderTime = time(s.overdueReminderTime, "settings.overdueReminderTime"),
-        dndOverride = s.dndOverride,
-        focusMinutes = s.focusMinutes.also { check(it in Settings.FOCUS_MINUTES_RANGE, "settings.focusMinutes") },
-        breakMinutes = s.breakMinutes.also { check(it in Settings.BREAK_MINUTES_RANGE, "settings.breakMinutes") },
-        focusCustomMinutes = s.focusCustomMinutes
-            .also { check(it in Settings.FOCUS_MINUTES_RANGE, "settings.focusCustomMinutes") },
-        breakCustomMinutes = s.breakCustomMinutes
-            .also { check(it in Settings.BREAK_MINUTES_RANGE, "settings.breakCustomMinutes") },
-        timerSignal = enumOf<TimerSignal>(s.timerSignal, "settings.timerSignal"),
         theme = enumOf<ThemeMode>(s.theme, "settings.theme"),
         accent = enumOf<Accent>(s.accent, "settings.accent"),
         blackBackground = s.blackBackground,
         clockFormat = enumOf<ClockFormat>(s.clockFormat, "settings.clockFormat"),
         weekStart = enumOf<WeekStart>(s.weekStart, "settings.weekStart"),
         haptics = s.haptics,
-        keepScreenOn = s.keepScreenOn,
         lastBackupAt = s.lastBackupAt?.let { instant(it, "settings.lastBackupAt") },
     )
 
@@ -138,18 +117,6 @@ internal object FromFile {
         firedAt = instant(r.firedAt, "reminderHistory.firedAt"),
         firedBy = enumOf<FiredBy>(r.firedBy, "reminderHistory.firedBy"),
     )
-
-    fun session(s: BackupFocusSession): FocusSession {
-        val startedAt = instant(s.startedAt, "focusSessions.startedAt")
-        val endedAt = instant(s.endedAt, "focusSessions.endedAt")
-        check(!endedAt.isBefore(startedAt), "focusSessions.endedAt")
-        check(s.focusedMs in 0..Duration.between(startedAt, endedAt).toMillis(), "focusSessions.focusedMs")
-        return FocusSession(s.taskId, startedAt, endedAt, Duration.ofMillis(s.focusedMs))
-    }
-
-    private fun check(ok: Boolean, field: String) {
-        if (!ok) throw InvalidBackup(field)
-    }
 
     private inline fun <T> parse(field: String, block: () -> T): T = try {
         block()

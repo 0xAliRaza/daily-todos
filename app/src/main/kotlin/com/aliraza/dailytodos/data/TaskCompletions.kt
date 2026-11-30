@@ -14,7 +14,7 @@ import java.util.UUID
 
 /**
  * Ticking tasks off and reopening them: the one way a task is completed, from a row, the sheet,
- * multi-select, the focus timer or a notification. Reached through [TaskRepository.completions].
+ * multi-select or a notification. Reached through [TaskRepository.completions].
  *
  * A repeating task with a date is not closed: a done copy of it stays behind at the bottom of its list,
  * so the day's done list shows it, and the task itself moves to its next occurrence with its reminders

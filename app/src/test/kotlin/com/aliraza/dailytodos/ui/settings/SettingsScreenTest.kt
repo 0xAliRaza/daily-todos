@@ -96,7 +96,7 @@ class SettingsScreenTest {
     fun reminderHealthSaysAllSetWhenEveryCheckPasses() {
         passChecks(notifications = true)
         val vm = viewModel()
-        compose.setContent { SettingsScreen(vm, PaddingValues(), onHealth = {}) }
+        showSettings(vm)
         waitForText("All set")
     }
 
@@ -104,7 +104,7 @@ class SettingsScreenTest {
     fun reminderHealthCountsWhatIsLeftToFix() {
         passChecks(notifications = false)
         val vm = viewModel()
-        compose.setContent { SettingsScreen(vm, PaddingValues(), onHealth = {}) }
+        showSettings(vm)
         waitForText("1 thing to fix")
     }
 

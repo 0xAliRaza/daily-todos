@@ -85,11 +85,6 @@ object AppIcons {
     val Lists = icon("Lists", stroke("M9.5 7h10M9.5 12h10M9.5 17h10M4.5 7h.5M4.5 12h.5M4.5 17h.5"))
     val More = icon("More", stroke("M12 5.5h.01M12 12h.01M12 18.5h.01", width = 3f))
     val Search = icon("Search", stroke("M4.5,11a6.5,6.5 0 1,0 13,0a6.5,6.5 0 1,0 -13,0z"), stroke("M16 16l4.5 4.5"))
-    val Timer = icon(
-        "Timer",
-        stroke("M4.5,13.5a7.5,7.5 0 1,0 15,0a7.5,7.5 0 1,0 -15,0z"),
-        stroke("M12 13.5V10M9.5 3h5"),
-    )
     val Settings = icon(
         "Settings",
         stroke(
@@ -98,10 +93,6 @@ object AppIcons {
         ),
         stroke("M9,12a3,3 0 1,0 6,0a3,3 0 1,0 -6,0z"),
     )
-    val Play = icon("Play", fill("M8 5.5v13l10.5-6.5z"), stroke("M8 5.5v13l10.5-6.5z"))
-    val Pause = icon("Pause", stroke("M9 6v12M15 6v12", width = 2.6f))
-    val Stop = icon("Stop", fill("M8.5,6.5h7a2,2 0 0,1 2,2v7a2,2 0 0,1 -2,2h-7a2,2 0 0,1 -2,-2v-7a2,2 0 0,1 2,-2z"))
-    val Skip = icon("Skip", stroke("M6 6l7 6-7 6zM17 6v12"))
     val Alert = icon(
         "Alert",
         stroke("M3.5,12a8.5,8.5 0 1,0 17,0a8.5,8.5 0 1,0 -17,0z"),
@@ -112,24 +103,14 @@ object AppIcons {
         stroke("M4.5,13a7.5,7.5 0 1,0 15,0a7.5,7.5 0 1,0 -15,0z"),
         stroke("M12 9.5V13l2.5 1.5M4 5l3-2.5M20 5l-3-2.5"),
     )
-    val Snooze = icon(
-        "Snooze",
-        stroke("M4.5,13a7.5,7.5 0 1,0 15,0a7.5,7.5 0 1,0 -15,0z"),
-        stroke("M9.5 10.5h5l-5 5h5M4 5l3-2.5M20 5l-3-2.5"),
-    )
     val Battery = icon(
         "Battery",
         stroke("M5,7.5h12a2,2 0 0,1 2,2v5a2,2 0 0,1 -2,2h-12a2,2 0 0,1 -2,-2v-5a2,2 0 0,1 2,-2z"),
         stroke("M21.5 10.5v3M6.5 11.5v1"),
     )
-    val Moon = icon("Moon", stroke("M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"))
     val Move = icon("Move", stroke("M4 7h9M4 12h7M4 17h9M15 12h6M18.5 9.5L21 12l-2.5 2.5"))
     val Notes = icon("Notes", stroke("M5 6h14M5 11h14M5 16h9"))
     val ArrowUp = icon("ArrowUp", stroke("M12 19V5.5M6 11l6-6 6 6"))
-    val Cup = icon(
-        "Cup",
-        stroke("M5 9.5h11V15a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 11.5h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5V6M12 3.5V6"),
-    )
 
     /** Two arrows chasing each other round: a repeating task. */
     val Repeat = icon(
@@ -137,15 +118,11 @@ object AppIcons {
         stroke("M16.5 3l3 3-3 3M4.5 11.5V10a4 4 0 0 1 4-4h11M7.5 21l-3-3 3-3M19.5 12.5V14a4 4 0 0 1-4 4h-11"),
     )
 
-    /** Three bars of a chart, for focus stats. */
+    /** An hourglass: how long a task is planned to take. */
     val Hourglass = icon(
         "Hourglass",
         stroke("M6.5 3.5h11M6.5 20.5h11M8 3.5c0 5 8 4.5 8 8.5s-8 3.5-8 8.5M16 3.5c0 5-8 4.5-8 8.5s8 3.5 8 8.5"),
     )
-    val Stats = icon("Stats", stroke("M6 19v-6M12 19V6M18 19v-9"), stroke("M4 21h16"))
-
-    /** Minus, for a stepper. */
-    val Remove = icon("Remove", stroke("M5 12h14"))
 
     /** A pencil: rename. */
     val Edit = icon("Edit", stroke("M4.5 19.5h4l10-10-4-4-10 10z"), stroke("M13 7l4 4"))
@@ -160,13 +137,6 @@ object AppIcons {
         stroke("M7 10h.01M10.5 10h.01M14 10h.01M17.5 10h.01M8.5 14.5h7", width = 2.4f),
     )
 
-    /** The mug filled in: the screen is kept on. */
-    val CupFilled = icon(
-        "CupFilled",
-        fill("M5 9.5h11V15a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"),
-        stroke("M5 9.5h11V15a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 11.5h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5V6M12 3.5V6"),
-    )
-
     /**
      * The app's mark, the through-ring: a ring broken where the tick passes through it. The launcher
      * icon's 108-unit shape cropped to its middle 72 units, so the ring's centre is the icon's centre.
@@ -179,13 +149,12 @@ object AppIcons {
     )
 
     /** A tab's icon. */
-    enum class Tab { INBOX, TODAY, UPCOMING, FOCUS, LISTS }
+    enum class Tab { INBOX, TODAY, UPCOMING, LISTS }
 
     fun tab(tab: Tab): ImageVector = when (tab) {
         Tab.INBOX -> Inbox
         Tab.TODAY -> Today
         Tab.UPCOMING -> Upcoming
-        Tab.FOCUS -> Timer
         Tab.LISTS -> Lists
     }
 
@@ -217,12 +186,6 @@ object AppIcons {
                 fill(body, ink),
                 stroke(rings, color = ink),
                 stroke("M8.5 15h6.5M12.8 12.8L15 15l-2.2 2.2", color = knock),
-            )
-
-            Tab.FOCUS -> listOf(
-                fill("M4.5,13.5a7.5,7.5 0 1,0 15,0a7.5,7.5 0 1,0 -15,0z", ink),
-                stroke("M9.5 3h5", color = ink),
-                stroke("M12 13.5V10", color = knock),
             )
 
             Tab.LISTS -> listOf(

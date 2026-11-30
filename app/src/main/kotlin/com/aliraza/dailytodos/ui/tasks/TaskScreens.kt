@@ -132,7 +132,6 @@ class RowContext(
     val setSubtaskDone: (Subtask, Boolean) -> Unit = { _, _ -> },
     val delete: (Task) -> Unit = {},
     val reschedule: (List<String>) -> Unit = {},
-    val focus: (String) -> Unit = {},
     /** Turns a done task's instant into the phone's wall-clock time. */
     val zone: ZoneId = DeviceClock.zone,
 ) {
@@ -170,13 +169,12 @@ fun rememberRowContext(
     viewModel: TasksViewModel,
     selection: Selection,
     onReschedule: (List<String>) -> Unit,
-    onFocus: (String) -> Unit,
     open: (String) -> Unit,
 ): RowContext {
     val now by viewModel.now.collectAsStateWithLifecycle()
     val lists by viewModel.lists.collectAsStateWithLifecycle()
     val progress by viewModel.subtaskProgress.collectAsStateWithLifecycle()
-    return remember(now, lists, selection, open, progress, onReschedule, onFocus) {
+    return remember(now, lists, selection, open, progress, onReschedule) {
         RowContext(
             now,
             lists.associateBy { it.id },
@@ -188,7 +186,6 @@ fun rememberRowContext(
             setSubtaskDone = viewModel::setSubtaskDone,
             delete = { task -> viewModel.delete(listOf(task.id)) },
             reschedule = onReschedule,
-            focus = onFocus,
         )
     }
 }
@@ -213,8 +210,8 @@ internal fun TaskItem(
     }
     SwipeRow(
         enabled = !ctx.selection.active,
-        canFocus = !done,
-        onFocus = { ctx.focus(task.id) },
+        canReschedule = !done,
+        onReschedule = { ctx.reschedule(listOf(task.id)) },
         onDelete = { ctx.delete(task) },
         modifier = modifier,
     ) {

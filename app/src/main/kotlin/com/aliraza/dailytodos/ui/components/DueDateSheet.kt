@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aliraza.dailytodos.R
-import com.aliraza.dailytodos.ui.focus.focusDuration
 import com.aliraza.dailytodos.ui.theme.body
 import com.aliraza.dailytodos.ui.theme.meta
 import com.aliraza.dailytodos.ui.theme.sheetTitle
@@ -263,7 +262,7 @@ private fun DurationLine(duration: Duration?, onPick: (Duration?) -> Unit) {
         )
         Box {
             AppChip(
-                label = duration?.let { focusDuration(it) } ?: stringResource(R.string.date_add_duration),
+                label = duration?.let { durationLabel(it) } ?: stringResource(R.string.date_add_duration),
                 onClick = { open = true },
                 set = duration != null,
                 onClear = { onPick(null) }.takeIf { duration != null },
@@ -271,7 +270,7 @@ private fun DurationLine(duration: Duration?, onPick: (Duration?) -> Unit) {
             )
             DropdownMenu(open, onDismissRequest = { open = false }) {
                 DURATION_PRESETS.forEach { length ->
-                    DropdownMenuItem(text = { Text(focusDuration(length)) }, onClick = {
+                    DropdownMenuItem(text = { Text(durationLabel(length)) }, onClick = {
                         onPick(length)
                         open = false
                     })

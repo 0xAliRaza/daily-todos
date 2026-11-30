@@ -41,6 +41,7 @@ class ReminderSchedulerTest {
     private val today = LocalDate.of(2026, 11, 18)
     private val clock = MutableClock(at(8, 0), zone)
     private val poster = FakePoster()
+    private val screen = FakeScreenWaker()
     private val alarm = FakeAlarm()
     private val testStore = FakeTestReminderStore()
 
@@ -50,7 +51,6 @@ class ReminderSchedulerTest {
     private lateinit var tasks: TaskRepository
     private lateinit var lists: ListRepository
     private lateinit var scheduler: ReminderScheduler
-    private var timerEnd: Instant? = null
 
     private fun at(hour: Int, minute: Int = 0, date: LocalDate = today): Instant =
         LocalDateTime.of(date, LocalTime.of(hour, minute)).atZone(zone).toInstant()
@@ -73,7 +73,8 @@ class ReminderSchedulerTest {
             mirror,
             testStore,
             clock,
-        ) { _, _ -> timerEnd }
+            screen = screen,
+        )
     }
 
     @After
@@ -168,23 +169,42 @@ class ReminderSchedulerTest {
     }
 
     @Test
-    fun aRunningTimerSharesTheSingleAlarm() = runTest {
-        add("Gym", 16)
-        timerEnd = at(8, 25)
-        scheduler.run(FiredBy.CATCH_UP)
-        assertEquals(at(8, 25), alarm.armedAt)
-    }
-
-    @Test
-    fun mirrorHoldsTheUpcomingRemindersAndTheDndSetting() = runTest {
+    fun mirrorHoldsTheUpcomingReminders() = runTest {
         add("Gym", 16)
         add("Dinner", 19)
-        settings.update { it.copy(dndOverride = true) }
         scheduler.run(FiredBy.CATCH_UP)
         val snapshot = mirror.read()
         assertEquals(listOf("Gym", "Dinner"), snapshot.upcoming.map { it.title })
         assertEquals(at(16).toEpochMilli(), snapshot.upcoming.first().atMillis)
-        assertTrue(snapshot.dndOverride)
+    }
+
+    /** A morning of overdue reminders lights the screen once, not once per task. */
+    @Test
+    fun aRunThatPostsRemindersWakesTheScreenOnce() = runTest {
+        add("Gym", 9)
+        add("Call bank", 9, 30)
+        clock.now = at(10)
+        scheduler.run(FiredBy.ALARM)
+        assertEquals(2, poster.posted.size)
+        assertEquals(1, screen.wakes)
+    }
+
+    @Test
+    fun aRunThatPostsNothingLeavesTheScreenAlone() = runTest {
+        add("Gym", 16)
+        scheduler.run(FiredBy.CATCH_UP)
+        assertTrue(poster.posted.isEmpty())
+        assertEquals(0, screen.wakes)
+    }
+
+    @Test
+    fun remindersBeforeUnlockWakeTheScreenToo() = runTest {
+        add("Gym", 16)
+        scheduler.run(FiredBy.CATCH_UP)
+        clock.now = at(16, 2)
+        val locked = FakeScreenWaker()
+        BeforeUnlockReminders(mirror, FakePoster(), FakeAlarm(), clock, locked).run()
+        assertEquals(1, locked.wakes)
     }
 
     @Test

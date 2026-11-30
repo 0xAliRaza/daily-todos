@@ -48,8 +48,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The app's one selection style: options on a full-width 44 dp track, the picked one a solid fill with a
- * check and bold on-colour text. The fill slides to a new pick rather than jumping. Settings, the focus
- * timer's presets and signal, and the calendar modes all use it, so every choice looks and moves the same.
+ * check and bold on-colour text. The fill slides to a new pick rather than jumping. Settings and the
+ * calendar modes use it, so every choice looks and moves the same.
  */
 @Composable
 fun <T> PillChoice(
@@ -58,18 +58,13 @@ fun <T> PillChoice(
     label: @Composable (T) -> String,
     onPick: (T) -> Unit,
     modifier: Modifier = Modifier,
-    tone: PillTone = PillTone.ACCENT,
     check: Boolean = true,
 ) {
     val tokens = MaterialTheme.tokens
-    val (on, onInk) = when (tone) {
-        PillTone.ACCENT -> tokens.accent to tokens.onAccent
-        PillTone.REST -> tokens.rest to tokens.onRest
-    }
     // Where each option sits on the track, as (left, width) in pixels, once laid out.
     val spans = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
     val marker = rememberMarker(spans[options.indexOf(selected)])
-    val markerColor by animateColorAsState(on, label = "pillTone")
+    val markerColor by animateColorAsState(tokens.accent, label = "pillTone")
     Box(
         modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(tokens.fill).padding(4.dp),
     ) {
@@ -91,7 +86,7 @@ fun <T> PillChoice(
                 Segment(
                     text = label(option),
                     picked = picked,
-                    ink = if (picked) onInk else tokens.ink2,
+                    ink = if (picked) tokens.onAccent else tokens.ink2,
                     check = check,
                     modifier = Modifier.weight(1f)
                         .onPlaced { spans[index] = it.positionInParent().x to it.size.width.toFloat() }

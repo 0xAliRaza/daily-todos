@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- A run that posts reminders turns a dark screen on for a moment. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.TURN_SCREEN_ON" />
 
     <!-- The app never talks to the network. This fence strips it even if a library asks for it. -->
     <uses-permission
@@ -65,10 +68,6 @@
         <receiver
             android:name=".reminder.ReminderActionReceiver"
             android:directBootAware="true"
-            android:exported="false" />
-
-        <receiver
-            android:name=".reminder.FocusActionReceiver"
             android:exported="false" />
     </application>
 </manifest>

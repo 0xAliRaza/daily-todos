@@ -63,12 +63,11 @@ import kotlinx.coroutines.flow.flowOf
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-/** The five tabs, in order, with their icons and names. The Inbox tab takes the list's own name. */
+/** The four tabs, in order, with their icons and names. The Inbox tab takes the list's own name. */
 private val Tabs = listOf(
     Triple(Route.INBOX, AppIcons.Tab.INBOX, R.string.inbox_title),
     Triple(Route.TODAY, AppIcons.Tab.TODAY, R.string.today_title),
     Triple(Route.UPCOMING, AppIcons.Tab.UPCOMING, R.string.upcoming_title),
-    Triple(Route.FOCUS, AppIcons.Tab.FOCUS, R.string.focus_title),
     Triple(Route.LISTS, AppIcons.Tab.LISTS, R.string.lists_title),
 )
 

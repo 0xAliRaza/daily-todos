@@ -12,6 +12,7 @@ class BeforeUnlockReminders(
     private val poster: ReminderPoster,
     private val alarm: AlarmArmer,
     private val clock: Clock,
+    private val screen: ScreenWaker = ScreenWaker.None,
 ) {
     fun run() {
         val snapshot = mirror.read()
@@ -21,8 +22,9 @@ class BeforeUnlockReminders(
             .filter { it.atMillis <= now && (it.taskId to it.atMillis) !in alreadyFired }
             .groupBy { it.taskId }
             .map { (_, entries) -> entries.maxBy { it.atMillis } }
-        val posted = due.filter { entry -> poster.post(contentOf(entry, snapshot, now), snapshot.dndOverride) }
+        val posted = due.filter { entry -> poster.post(contentOf(entry, snapshot, now)) }
         if (posted.isNotEmpty()) {
+            screen.wake()
             val fired = posted.map { ScheduleMirror.Fired(it.taskId, it.atMillis, now) }
             mirror.write(snapshot.copy(firedBeforeUnlock = snapshot.firedBeforeUnlock + fired))
         }

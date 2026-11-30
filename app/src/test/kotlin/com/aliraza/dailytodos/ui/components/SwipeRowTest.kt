@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -29,8 +31,8 @@ class SwipeRowTest {
     private fun row() = compose.setContent {
         SwipeRow(
             enabled = true,
-            canFocus = true,
-            onFocus = { actions += SwipeAction.FOCUS },
+            canReschedule = true,
+            onReschedule = { actions += SwipeAction.RESCHEDULE },
             onDelete = { actions += SwipeAction.DELETE },
         ) { Box(Modifier.fillMaxWidth().height(56.dp).testTag("content")) }
     }
@@ -73,8 +75,19 @@ class SwipeRowTest {
             up()
         }
         compose.waitForIdle()
-        assertEquals(listOf(SwipeAction.FOCUS), actions)
+        assertEquals(listOf(SwipeAction.RESCHEDULE), actions)
         assertEquals(0f, settledLeft(), 0.5f)
+    }
+
+    /** Screen readers get the same two actions as the swipes, by name. */
+    @Test
+    fun screenReadersCanRescheduleOrDelete() {
+        row()
+        val row = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNode()
+        val custom = row.config[SemanticsActions.CustomActions]
+        assertEquals(listOf("Reschedule", "Delete"), custom.map { it.label })
+        custom.forEach { it.action() }
+        assertEquals(listOf(SwipeAction.RESCHEDULE, SwipeAction.DELETE), actions)
     }
 
     private companion object {

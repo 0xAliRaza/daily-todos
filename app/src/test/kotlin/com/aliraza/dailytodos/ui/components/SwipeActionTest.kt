@@ -15,8 +15,8 @@ class SwipeActionTest {
     }
 
     @Test
-    fun rightPastTheThresholdOpensFocusAndLeftDeletes() {
-        assertEquals(SwipeAction.FOCUS, swipeAction(300f, width))
+    fun rightPastTheThresholdReschedulesAndLeftDeletes() {
+        assertEquals(SwipeAction.RESCHEDULE, swipeAction(300f, width))
         assertEquals(SwipeAction.DELETE, swipeAction(-300f, width))
     }
 
@@ -27,7 +27,7 @@ class SwipeActionTest {
 
     @Test
     fun aQuickFlickActsShortOfTheThresholdButOnlyTheWayTheRowMoved() {
-        assertEquals(SwipeAction.FOCUS, releaseAction(40f, width, velocity = 1200f, fling = 800f))
+        assertEquals(SwipeAction.RESCHEDULE, releaseAction(40f, width, velocity = 1200f, fling = 800f))
         assertEquals(SwipeAction.DELETE, releaseAction(-40f, width, velocity = -1200f, fling = 800f))
         assertNull(releaseAction(40f, width, velocity = -1200f, fling = 800f))
         assertNull(releaseAction(40f, width, velocity = 300f, fling = 800f))

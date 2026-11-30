@@ -14,7 +14,6 @@ import com.aliraza.dailytodos.core.model.Priority
 import com.aliraza.dailytodos.core.model.Settings
 import com.aliraza.dailytodos.core.model.Task
 import com.aliraza.dailytodos.core.model.ThemeMode
-import com.aliraza.dailytodos.core.model.TimerSignal
 import com.aliraza.dailytodos.core.model.WeekStart
 import com.aliraza.dailytodos.data.db.AppDatabase
 import com.aliraza.dailytodos.data.db.Migrations
@@ -26,8 +25,6 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -96,16 +93,9 @@ class MigrationTest {
             assertEquals("Call bank", room.tasks().get("t1")?.title)
             val settings = room.settings().get()!!
             assertEquals(LocalTime.of(8, 30), settings.defaultReminderTime)
-            assertEquals(50, settings.focusMinutes)
-            assertEquals(10, settings.breakMinutes)
-            assertEquals("VIBRATE", settings.timerSignal)
             assertEquals("DARK", settings.theme)
-            assertEquals(Settings.DEFAULT_FOCUS_CUSTOM_MINUTES, settings.focusCustomMinutes)
-            assertEquals(Settings.DEFAULT_BREAK_CUSTOM_MINUTES, settings.breakCustomMinutes)
             assertAddedSettingsAtDefaults(settings)
-            // A timer from before the upgrade is dropped; there is no focus recorded yet.
-            assertNull(room.timer().get())
-            assertTrue(room.focusSessions().all().isEmpty())
+            assertFocusTablesGone(room)
         } finally {
             room.close()
         }
@@ -133,14 +123,8 @@ class MigrationTest {
             assertEquals("Call bank", room.tasks().get("t1")?.title)
             val settings = room.settings().get()!!
             assertEquals(LocalTime.of(8, 30), settings.defaultReminderTime)
-            assertEquals(50, settings.focusMinutes)
-            assertEquals(10, settings.breakMinutes)
-            assertEquals(Settings.DEFAULT_FOCUS_CUSTOM_MINUTES, settings.focusCustomMinutes)
-            assertEquals(Settings.DEFAULT_BREAK_CUSTOM_MINUTES, settings.breakCustomMinutes)
-            assertEquals("VIBRATE", settings.timerSignal)
-            // A running timer and the focus kept so far survive this upgrade.
-            assertEquals("t1", room.timer().get()?.taskId)
-            assertEquals(listOf(1_500_000L), room.focusSessions().all().map { it.focusedMs })
+            assertEquals("DARK", settings.theme)
+            assertFocusTablesGone(room)
         } finally {
             room.close()
         }
@@ -159,8 +143,6 @@ class MigrationTest {
         try {
             val settings = room.settings().get()!!
             assertEquals(LocalTime.of(8, 30), settings.defaultReminderTime)
-            assertEquals(40, settings.focusCustomMinutes)
-            assertEquals(7, settings.breakCustomMinutes)
             assertEquals("DARK", settings.theme)
             assertAddedSettingsAtDefaults(settings)
         } finally {
@@ -181,11 +163,9 @@ class MigrationTest {
         try {
             val domain = room.settings().get()!!.toDomain()
             assertEquals(LocalTime.of(8, 30), domain.defaultReminderTime)
-            assertEquals(40, domain.focusCustomMinutes)
             assertEquals(ClockFormat.H24, domain.clockFormat)
             assertEquals(WeekStart.MONDAY, domain.weekStart)
             assertFalse(domain.haptics)
-            assertFalse(domain.keepScreenOn)
             assertEquals(Accent.INK_BLUE, domain.accent)
             assertFalse(domain.blackBackground)
         } finally {
@@ -208,7 +188,7 @@ class MigrationTest {
             val domain = room.settings().get()!!.toDomain()
             assertEquals(LocalTime.of(8, 30), domain.defaultReminderTime)
             assertEquals(WeekStart.MONDAY, domain.weekStart)
-            assertTrue(domain.keepScreenOn)
+            assertFalse(domain.haptics)
             assertEquals(Accent.INK_BLUE, domain.accent)
             assertFalse(domain.blackBackground)
         } finally {
@@ -245,19 +225,12 @@ class MigrationTest {
                 headsUp = HeadsUp.THIRTY,
                 overdueReminders = false,
                 overdueReminderTime = LocalTime.of(7, 0),
-                dndOverride = true,
-                focusMinutes = 50,
-                breakMinutes = 10,
-                focusCustomMinutes = 40,
-                breakCustomMinutes = 7,
-                timerSignal = TimerSignal.VIBRATE,
                 theme = ThemeMode.DARK,
                 accent = Accent.TEAL,
                 blackBackground = true,
                 clockFormat = ClockFormat.H24,
                 weekStart = WeekStart.MONDAY,
                 haptics = false,
-                keepScreenOn = true,
                 lastBackupAt = Instant.ofEpochMilli(1_763_460_000_000),
             )
             assertEquals(expected, room.settings().get()!!.toDomain())
@@ -290,6 +263,63 @@ class MigrationTest {
         }
     }
 
+    /**
+     * Version 8 drops the Do Not Disturb override and everything of the focus timer: its settings, its
+     * running timer and the focus recorded on tasks. Every task, list, sub-task, reminder log row and
+     * remaining setting is kept.
+     */
+    @Test
+    fun versionSevenUpgradesWithoutTheDndOverrideAndTheFocusTimer() = runTest {
+        createVersion(7) { db ->
+            db.execSQL("INSERT INTO lists (id, name, position, is_default) VALUES ('default', 'Inbox', 0, 1)")
+            db.execSQL(
+                "INSERT INTO tasks (id, list_id, title, notes, priority, position, created_at, updated_at) " +
+                    "VALUES ('t1', 'default', 'Call bank', '', 1, 0, 0, 0)",
+            )
+            db.execSQL("INSERT INTO subtasks (id, task_id, title, done, position) VALUES ('s1', 't1', 'Fees', 1, 0)")
+            db.execSQL(
+                "INSERT INTO reminder_log (task_id, due_at, fired_at, fired_by) VALUES ('t1', 10, 12, 'ALARM')",
+            )
+            db.execSQL(
+                "INSERT INTO settings (id, default_reminder_time, date_only_gets_reminder, heads_up_minutes, " +
+                    "overdue_reminders, overdue_reminder_time, dnd_override, focus_minutes, break_minutes, " +
+                    "focus_custom_minutes, break_custom_minutes, timer_signal, theme, accent, black_background, " +
+                    "clock_format, week_start, haptics, keep_screen_on, last_backup_at) VALUES " +
+                    "(1, '08:30', 0, 30, 0, '07:00', 1, 50, 10, 40, 7, 'VIBRATE', 'DARK', 'TEAL', 1, 'H24', " +
+                    "'MONDAY', 0, 1, 1763460000000)",
+            )
+            db.execSQL("INSERT INTO timer_state VALUES (1, 'FOCUS', 1500000, 't1', NULL, 1500000)")
+            db.execSQL(
+                "INSERT INTO focus_sessions (task_id, started_at, ended_at, focused_ms) " +
+                    "VALUES ('t1', 0, 1500000, 1500000)",
+            )
+        }
+        val room = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(*Migrations.ALL).build()
+        try {
+            val expected = Settings(
+                defaultReminderTime = LocalTime.of(8, 30),
+                dateOnlyGetsReminder = false,
+                headsUp = HeadsUp.THIRTY,
+                overdueReminders = false,
+                overdueReminderTime = LocalTime.of(7, 0),
+                theme = ThemeMode.DARK,
+                accent = Accent.TEAL,
+                blackBackground = true,
+                clockFormat = ClockFormat.H24,
+                weekStart = WeekStart.MONDAY,
+                haptics = false,
+                lastBackupAt = Instant.ofEpochMilli(1_763_460_000_000),
+            )
+            assertEquals(expected, room.settings().get()!!.toDomain())
+            assertEquals("Call bank", room.tasks().get("t1")?.title)
+            assertEquals(1, count(room, "subtasks"))
+            assertEquals(1, count(room, "reminder_log"))
+            assertFocusTablesGone(room)
+        } finally {
+            room.close()
+        }
+    }
+
     /** A default list the user renamed keeps its name. */
     @Test
     fun versionSixKeepsARenamedDefaultList() = runTest {
@@ -304,16 +334,29 @@ class MigrationTest {
         }
     }
 
-    /** The settings added after version 3, the display settings and keep screen on, start at the defaults. */
+    /** The settings added after version 3, the display settings, start at the defaults. */
     private fun assertAddedSettingsAtDefaults(settings: SettingsEntity) {
         val domain = settings.toDomain()
         val defaults = Settings()
         assertEquals(defaults.clockFormat, domain.clockFormat)
         assertEquals(defaults.weekStart, domain.weekStart)
         assertEquals(defaults.haptics, domain.haptics)
-        assertEquals(defaults.keepScreenOn, domain.keepScreenOn)
         assertEquals(defaults.accent, domain.accent)
         assertEquals(defaults.blackBackground, domain.blackBackground)
+    }
+
+    private fun count(room: AppDatabase, table: String): Int =
+        room.openHelper.readableDatabase.query("SELECT COUNT(*) FROM $table").use {
+            it.moveToFirst()
+            it.getInt(0)
+        }
+
+    /** The focus timer's tables are gone after the upgrade. */
+    private fun assertFocusTablesGone(room: AppDatabase) {
+        val tables = room.openHelper.readableDatabase.query("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+        assertFalse("timer_state" in tables)
+        assertFalse("focus_sessions" in tables)
     }
 
     private companion object {

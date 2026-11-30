@@ -97,16 +97,10 @@ private fun typography(): Typography {
 
 private val AppTypography = typography()
 
-/** The focus timer's countdown: 72 sp light. */
-val Typography.timer: TextStyle get() = displayLarge
-
-/** The focus stats' all-time headline: 44 sp extra-bold. */
-val Typography.statHeadline: TextStyle get() = displayMedium
-
 /** A tab's large title: 32 sp extra-bold. */
 val Typography.screenTitle: TextStyle get() = headlineMedium
 
-/** A sheet's or the focus timer's task title: 24 sp bold. */
+/** A sheet's task title: 24 sp bold. */
 val Typography.sheetTitle: TextStyle get() = headlineSmall
 
 /** The title in a collapsed header: 20 sp bold. */

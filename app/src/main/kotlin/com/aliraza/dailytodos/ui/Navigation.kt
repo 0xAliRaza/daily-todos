@@ -15,19 +15,13 @@ internal object Route {
     const val TODAY = "today"
     const val UPCOMING = "upcoming"
 
-    /** The Focus tab: the timer for any task, picked or typed there. */
-    const val FOCUS = "focus"
     const val LISTS = "lists"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val HEALTH = "health"
-    const val FOCUS_STATS = "focus-stats"
     const val LIST_PREFIX = "list/"
 
-    /** A task's focus timer. */
-    const val FOCUS_PREFIX = "focus/"
-
-    val tabs = listOf(INBOX, TODAY, UPCOMING, FOCUS, LISTS)
+    val tabs = listOf(INBOX, TODAY, UPCOMING, LISTS)
 
     /** Where the + button adds tasks (lists too, by their own routes). */
     val takesTasks = setOf(INBOX, TODAY, UPCOMING)
@@ -36,8 +30,6 @@ internal object Route {
     val top = tabs.toSet()
 
     fun list(id: String) = LIST_PREFIX + id
-
-    fun focus(taskId: String) = FOCUS_PREFIX + taskId
 }
 
 /**
@@ -49,8 +41,6 @@ internal fun String.listShown(inboxId: String?): String? = when {
     startsWith(Route.LIST_PREFIX) -> removePrefix(Route.LIST_PREFIX)
     else -> null
 }
-
-internal fun String.focusTaskId(): String? = removePrefix(Route.FOCUS_PREFIX).takeIf { startsWith(Route.FOCUS_PREFIX) }
 
 /** The back stack, and the rules for moving through it. A tab starts a fresh stack. */
 @Stable
@@ -73,15 +63,6 @@ internal class Navigation(stack: List<String>) {
         stack = listOf(target)
     }
 
-    /**
-     * Opens [taskId]'s timer on top of where the app is. Opened again (from its notification, say) it moves
-     * to the top rather than stacking a second copy, so back always leaves the timer in one step.
-     */
-    fun openFocus(taskId: String) {
-        val timer = Route.focus(taskId)
-        stack = stack.filter { it != timer } + timer
-    }
-
     companion object {
         /** Keeps the screen across rotation and theme changes, which recreate the activity. */
         val Saver = listSaver<Navigation, String>(save = { it.stack }, restore = { Navigation(it) })
@@ -93,7 +74,7 @@ internal enum class TransitionKind { TAB, PUSH, POP }
 
 /**
  * Reads a stack change as a [TransitionKind]. A new root is a tab switch; a stack cut back to a prefix of
- * itself is a pop; anything else on the same root (an open, or the timer moved to the top) is a push.
+ * itself is a pop; anything else on the same root is a push.
  */
 internal fun transitionKind(from: List<String>, to: List<String>): TransitionKind = when {
     from.firstOrNull() != to.firstOrNull() -> TransitionKind.TAB

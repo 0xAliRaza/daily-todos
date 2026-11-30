@@ -27,7 +27,7 @@ object BackupCodec {
 
     /** The id written before the app was renamed; those files are still ours. */
     private const val LEGACY_FORMAT = "daily-tasks-backup"
-    const val VERSION = 3
+    const val VERSION = 4
 
     /** The oldest version still read; [BackupUpgrade] brings it up to [VERSION]. */
     const val OLDEST_VERSION = 1
@@ -49,7 +49,6 @@ object BackupCodec {
             tasks = content.tasks.map(ToFile::task),
             subtasks = content.subtasks.map(ToFile::subtask),
             reminderHistory = content.reminderHistory.map(ToFile::reminder),
-            focusSessions = content.focusSessions.map(ToFile::session),
         ),
     )
 
@@ -91,7 +90,6 @@ object BackupCodec {
                 tasks = file.tasks.map(FromFile::task),
                 subtasks = file.subtasks.map(FromFile::subtask),
                 reminderHistory = file.reminderHistory.map(FromFile::reminder),
-                focusSessions = file.focusSessions.map(FromFile::session),
             ),
         )
     } catch (e: InvalidBackup) {

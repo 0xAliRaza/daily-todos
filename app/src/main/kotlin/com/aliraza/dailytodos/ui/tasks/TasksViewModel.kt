@@ -6,7 +6,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aliraza.dailytodos.R
-import com.aliraza.dailytodos.core.focus.DoneDay
+import com.aliraza.dailytodos.core.model.DoneDay
 import com.aliraza.dailytodos.core.model.NewTask
 import com.aliraza.dailytodos.core.model.Settings
 import com.aliraza.dailytodos.core.model.Subtask
@@ -35,12 +35,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
@@ -111,19 +114,23 @@ class TasksViewModel(
         }
     }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, LocalDateTime.now(clock))
 
-    val lists: StateFlow<List<TaskList>> = listRepo.observe().stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        emptyList(),
-    )
+    /** The lists as stored; null until the database first answers. */
+    private val storedLists: StateFlow<List<TaskList>?> = listRepo.observe().loading(SharingStarted.Eagerly)
 
-    val settings: StateFlow<Settings> = settingsRepo.observe().stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        Settings(),
-    )
+    val lists: StateFlow<List<TaskList>> = storedLists.filterNotNull()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    private val ordering = lists.map { all -> TaskOrdering(all.associate { it.id to it.position }) }
+    /** The settings as stored; null until the database first answers. */
+    private val storedSettings: StateFlow<Settings?> = settingsRepo.observe().loading(SharingStarted.Eagerly)
+
+    /** The settings, at their defaults until the stored ones arrive (see [ready]). */
+    val settings: StateFlow<Settings> = storedSettings.filterNotNull()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
+
+    /** How tasks sort, from the stored lists: none before they load, so the first tasks shown are in order. */
+    private val ordering = storedLists.filterNotNull().map { all ->
+        TaskOrdering(all.associate { it.id to it.position })
+    }
 
     private val openDated = tasks.observeOpenDated()
 
@@ -143,9 +150,28 @@ class TasksViewModel(
         order.day(open).groupBy { it.dueDate!! }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), null)
 
+    /** Today's done tasks as stored; null until the database first answers. */
+    private val storedDoneToday: StateFlow<List<Task>?> = today.flatMapLatest { tasks.observeCompletedOn(it) }
+        .loading(SharingStarted.WhileSubscribed(STOP_MS))
+
     /** Today's done tasks, for the folded section under Today. */
-    val completedToday: StateFlow<List<Task>> = today.flatMapLatest { tasks.observeCompletedOn(it) }
+    val completedToday: StateFlow<List<Task>> = storedDoneToday.filterNotNull()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
+
+    /**
+     * True once the screen the app opens on has its first real data: the stored settings, so the theme and
+     * accent are the user's, and Today's open and done tasks. The activity holds its first frame until
+     * then, so a cold start never shows the default look or an empty Today before snapping to the real
+     * one. A read slower than [READY_TIMEOUT_MS] ends the wait, so the app is never left blank.
+     */
+    val ready: StateFlow<Boolean> = flow {
+        withTimeoutOrNull(READY_TIMEOUT_MS) {
+            combine(storedSettings, todaySections, storedDoneToday) { stored, open, done ->
+                stored != null && open != null && done != null
+            }.first { it }
+        }
+        emit(true)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     fun completedInList(listId: String): Flow<List<Task>> = tasks.observeCompletedInList(listId)
 
@@ -397,8 +423,13 @@ class TasksViewModel(
         viewModelScope.launch { listRepo.rename(id, name) }
     }
 
+    /** This flow, shared while [started], as a state that is null until its first value. */
+    private fun <T : Any> Flow<T>.loading(started: SharingStarted): StateFlow<T?> =
+        stateIn(viewModelScope, started, null)
+
     private companion object {
         const val STOP_MS = 5_000L
+        const val READY_TIMEOUT_MS = 1_000L
         const val TICK_SECONDS = 15L
         const val SEARCH_DEBOUNCE_MS = 120L
     }

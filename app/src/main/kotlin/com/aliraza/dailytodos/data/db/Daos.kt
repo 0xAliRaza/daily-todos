@@ -87,9 +87,9 @@ interface TaskDao {
     )
     suspend fun isOpen(id: String): Boolean
 
-    /** Titles and lists of every task that is not deleted, done ones included: what Focus stats names. */
+    /** Titles of every task that is not deleted, done ones included. */
     @Query(
-        "SELECT tasks.id AS id, tasks.title AS title, tasks.list_id AS listId FROM tasks " +
+        "SELECT tasks.id AS id, tasks.title AS title FROM tasks " +
             "JOIN lists ON lists.id = tasks.list_id " +
             "WHERE tasks.deleted_at IS NULL AND lists.deleted_at IS NULL",
     )
@@ -240,46 +240,5 @@ interface ReminderLogDao {
     suspend fun insertAll(entries: List<ReminderLogEntity>)
 
     @Query("DELETE FROM reminder_log")
-    suspend fun deleteAll()
-}
-
-@Dao
-interface TimerDao {
-    @Query("SELECT * FROM timer_state WHERE id = ${SettingsEntity.SINGLE_ROW}")
-    fun observe(): Flow<TimerStateEntity?>
-
-    @Query("SELECT * FROM timer_state WHERE id = ${SettingsEntity.SINGLE_ROW}")
-    suspend fun get(): TimerStateEntity?
-
-    @Upsert
-    suspend fun upsert(state: TimerStateEntity)
-}
-
-@Dao
-interface FocusSessionDao {
-    @Insert
-    suspend fun insert(session: FocusSessionEntity)
-
-    @Query("SELECT * FROM focus_sessions ORDER BY ended_at, id")
-    fun observeAll(): Flow<List<FocusSessionEntity>>
-
-    @Query("SELECT * FROM focus_sessions ORDER BY ended_at, id")
-    suspend fun all(): List<FocusSessionEntity>
-
-    /** A task's focus in sessions that ended at or after [from]. */
-    @Query(
-        "SELECT COALESCE(SUM(focused_ms), 0) AS focusedMs, COUNT(*) AS sessions FROM focus_sessions " +
-            "WHERE task_id = :taskId AND ended_at >= :from",
-    )
-    fun observeForTask(taskId: String, from: Instant): Flow<TaskFocusRow>
-
-    /** Sessions that ended at or after [from] and before [until]. */
-    @Query("SELECT * FROM focus_sessions WHERE ended_at >= :from AND ended_at < :until ORDER BY ended_at, id")
-    fun observeEndedBetween(from: Instant, until: Instant): Flow<List<FocusSessionEntity>>
-
-    @Insert
-    suspend fun insertAll(sessions: List<FocusSessionEntity>)
-
-    @Query("DELETE FROM focus_sessions")
     suspend fun deleteAll()
 }

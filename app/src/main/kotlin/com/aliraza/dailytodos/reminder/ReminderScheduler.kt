@@ -34,8 +34,8 @@ class ReminderScheduler(
     /** The Reminder health test, which waits on the same alarm as every task. */
     private val testReminders: TestReminderStore,
     private val clock: Clock,
-    /** The focus timer: ends its rounds and says when the running one ends; it shares the single alarm. */
-    private val timer: TimerStep = TimerStep { _, _ -> null },
+    /** Lights the screen once for a run that posted reminders, however many it posted. */
+    private val screen: ScreenWaker = ScreenWaker.None,
 ) {
     private val mutex = Mutex()
 
@@ -51,10 +51,13 @@ class ReminderScheduler(
 
         val posted = plan.due.filter { post(it, run) }.map { it.task.id }.toSet()
         val testPosted = postTestIfDue(run)
-        if (posted.isNotEmpty() || testPosted) log.trim(LOG_SIZE)
+        if (posted.isNotEmpty() || testPosted) {
+            log.trim(LOG_SIZE)
+            screen.wake()
+        }
         removeStale(open.filter { it.notifiedFor != null || it.id in posted }.map { it.id }.toSet())
 
-        val next = listOfNotNull(plan.nextAt, timer.run(now, current), testReminders.pendingAt()).minOrNull()
+        val next = listOfNotNull(plan.nextAt, testReminders.pendingAt()).minOrNull()
         if (next != null) alarm.arm(next) else alarm.cancel()
         writeMirror(snapshotOf(plan, current, listNames))
     }
@@ -94,7 +97,7 @@ class ReminderScheduler(
             listName = run.listNames[task.listId],
             clockFormat = run.settings.clockFormat,
         )
-        if (!poster.post(content, run.settings.dndOverride)) return false
+        if (!poster.post(content)) return false
         tasks.markNotified(task.id, reminder.at)
         log.insert(ReminderLogEntity(taskId = task.id, dueAt = reminder.at, firedAt = run.now, firedBy = run.firedBy))
         return true
@@ -119,7 +122,7 @@ class ReminderScheduler(
             listName = run.defaultListName,
             clockFormat = run.settings.clockFormat,
         )
-        if (!poster.post(content, run.settings.dndOverride)) return false
+        if (!poster.post(content)) return false
         log.insert(
             ReminderLogEntity(taskId = TestReminder.TASK_ID, dueAt = at, firedAt = run.now, firedBy = run.firedBy),
         )
@@ -154,7 +157,6 @@ class ReminderScheduler(
     private fun snapshotOf(plan: ReminderPlan, settings: Settings, listNames: Map<String, String>) =
         ScheduleMirror.Snapshot(
             upcoming = plan.upcoming.take(ScheduleMirror.MAX_ENTRIES).map { entryOf(it, listNames) },
-            dndOverride = settings.dndOverride,
             clockFormat = settings.clockFormat,
         )
 

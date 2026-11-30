@@ -37,11 +37,11 @@ detekt and lint run with no baseline: every finding fails the build.
 ## Layout
 
 - `core/`: pure Kotlin, no Android. The quick-add parser (`parse`), models, backup format and codec
-  (`backup`), sorting, time and the focus and reminder rules.
+  (`backup`), sorting, time and the reminder rules.
 - `app/`: the Android app.
   - `data/`: Room database, migrations and repositories. Schemas live in `app/schemas/`.
   - `reminder/`: the one scheduling path (`ReminderScheduler`), alarms, receivers and notifications.
-  - `ui/`: Compose screens by area (`tasks`, `calendar` for Upcoming's views, `focus`, `settings`), shared
+  - `ui/`: Compose screens by area (`tasks`, `calendar` for Upcoming's views, `settings`), shared
     `components`, and `theme` (`ColorTokens.kt` is the only place colours are defined).
 - `docs/backup-format.md`: the backup file format.
 
@@ -55,7 +55,7 @@ detekt and lint run with no baseline: every finding fails the build.
 - Sub-tasks: one level of checkboxes inside a task. A row folds them behind a "1/3" count that opens them
   in place; they are added only in the task sheet.
 - Three priorities, optional. No labels.
-- Five tabs: Inbox, Today, Upcoming, Focus, Lists; the app opens on Today. The Inbox tab is the Inbox's
+- Four tabs: Inbox, Today, Upcoming, Lists; the app opens on Today. The Inbox tab is the Inbox's
   own page, dated and undated, under the list's own name. Today and Upcoming show only dated tasks, from
   every list. Lists holds the user's other lists, each with its own page. Search covers titles, notes and
   sub-tasks.
@@ -67,13 +67,14 @@ detekt and lint run with no baseline: every finding fails the build.
   calendar views show dated tasks; switching carries the picked day across. Timed tasks sit at their time
   on an hour grid, as tall as their planned length when they have one (up to the next task's start);
   tasks with a date and no time sit in a "No time" row above it.
-  Month shows dots per day (grey for done tasks) and the picked day's tasks below, then what was done that day with the
-  time focused on each, and folds to that day's week as the list scrolls. Past days are greyed.
-- Gestures: swipe a task right to open its focus timer, left to delete it (with undo). Tap opens a task,
-  long-press starts multi-select, the round box completes.
-- Rescheduling: the task sheet's date row, the Reschedule button in multi-select, and the overdue header
-  in Today. Each offers today, tomorrow, next week, a picked date or no date, with undo. The add bar's Date
-  chip and the task sheet use the same date view.
+  Month shows dots per day (grey for done tasks) and the picked day's tasks below, then what was done that
+  day with the time each was ticked, and folds to that day's week as the list scrolls. Past days are greyed.
+- Gestures: swipe a task right to reschedule it (the date view, with undo), left to delete it (with undo);
+  screen readers get the same Reschedule and Delete actions. Tap opens a task, long-press starts
+  multi-select, the round box completes.
+- Rescheduling: a swipe right, the task sheet's date row, the Reschedule button in multi-select, and the
+  overdue header in Today. Each offers today, tomorrow, next week, a picked date or no date, with undo. The
+  add bar's Date chip and the task sheet use the same date view.
 - Lists show their open counts; a list's menu renames it or deletes it with its tasks (undo right after).
 - Undo on every action, naming the task when there is one. A task that leaves the screen in front, or is
   added somewhere else, says where it went ("“Call bank” added · No date · Inbox", with View).
@@ -107,8 +108,7 @@ detekt and lint run with no baseline: every finding fails the build.
 - Repeats: "every day", "daily", "every weekday", "every mon wed", "every 2 weeks", "every month on the
   5th", "every year" and the like, or the Repeat chip and the task sheet's Repeat row. A repeat with no
   date starts on its first day. Ticking a repeating task keeps a done copy for the day and moves the task
-  to its next day (counted from its due date, never into the past), with undo; its focus time stays with
-  it.
+  to its next day (counted from its due date, never into the past), with undo.
 
 **Reminders**
 
@@ -130,57 +130,9 @@ detekt and lint run with no baseline: every finding fails the build.
 - Its reminder history lists recent reminders with when each was due and when it fired, so a late or
   missed one can be diagnosed. It stays on the device and stores no titles; the screen looks titles up
   live and shows "Deleted task" for one that is gone.
-- Optional setting: let reminders and timer ends break through Do Not Disturb.
-
-**Focus timer**
-
-- The timer always belongs to one task. The Focus tab shows the running timer's task, else asks "What are
-  you focusing on?" with today's tasks and matches below; a title that matches no open task becomes an
-  undated Inbox task, and the same title typed again reuses it. Change goes back to the picker while
-  Ready. Swiping a task right opens that task's timer, a screen of its own with back; leaving it never
-  stops the timer. The task sheet shows the focused time ("Focused 1 h 20 min · 4 rounds") and a Focus
-  button that opens it too.
-- Only focus and break. No long break, no round goals, no switch to turn breaks off. Nothing starts by
-  itself: each step waits for a tap.
-- Ready: the task's title with its check box, the dial, presets 15, 25 and 50 minutes and a fourth with the
-  last non-preset length (90 until then), a stepper, a Sound / Vibrate / Both switch, when it would end,
-  and one Start focus button. If another task's timer runs, a note says starting here ends it.
-- Focusing: Pause or Resume, and Stop. The dial empties as the round runs.
-- Break, after focus ends: "Round done · take a break", presets 5, 10 and 15 minutes and the same kind of
-  fourth (20 until then), a stepper, Skip break and Start break. The screen turns break green. The end or
-  skip of a break goes back to Ready.
-- A task with a planned length: under its title "Planned 1 h", then "25 min of 1 h · 35 min left"; a thin
-  ring round the dial fills as focus covers the plan, and the next round starts cut to what is left
-  (a length picked by hand still wins). A one-off task counts all its focus, a repeating one today's.
-  When a focus round ends on or past the plan, the break pane says "Planned time reached" with Complete
-  task as its main button (the ring fills slowly, unless the phone asks for less motion), and the
-  focus-end notification adds Complete. Nothing completes by itself.
-- Stopping focus early keeps the time spent, if it is 1 minute or more. Completing the task from the timer
-  ticks it off (with undo) and closes the screen. Completing or deleting the task anywhere stops its timer
-  quietly and keeps the time spent.
-- A now-focusing bar sits above the tab bar (except on the Focus tab), and at the bottom of other
-  screens, while a round runs or a break waits: the task's title and the countdown, in the accent for
-  focus and green for a break, with Pause on a focus round and Skip on a break. Tapping it returns to the timer.
-- End signal: Sound and Both play the phone's default notification sound three times at a focus end and
-  twice at a break end; Both adds a short buzz to each. Vibrate-only gives long full-strength buzzes in two
-  groups: three and three at a focus end, two and two at a break end. Longer than a notification, not an
-  alarm, so it works in a quiet office.
-- In vibrate mode the buzz plays whatever is picked; in silent mode it stays quiet. The Do Not Disturb
-  override plays it as an alarm regardless.
-- Notifications name the task. While a round runs: "Focus · ends at 11:42" (or Break) with a live
-  countdown, Pause and Stop (or End break). At a focus end: Start break and Skip break. At a break end:
-  Start focus. The end alerts have no Stop. An alert whose next step no longer applies is removed.
-- Caffeinated (keep screen on): one setting, off by default, switched in Settings or by the "Screen on"
-  chip on the timer.
-  While on, the screen stays awake on the app's screens as long as focus or a break counts down; paused,
-  waiting or idle, the phone sleeps as usual. Only while the app is in front; no wake lock.
-- Focus stats open from a button at the top of the Focus tab: a range pill (7 days, 30 days, All time),
-  the range's total, Today, This week and Sessions, a bar chart (days, or months for All time), "Where it
-  went" with every task's time and share (same titles folded together, deleted ones grouped), "By list",
-  and one comparison from bundled facts ("That's as long as 72 journeys of sunlight to Earth"). Plain
-  statistics, no points or streaks.
-- The end of each round is scheduled like a reminder, through the one scheduling path, so it fires even
-  if the app is killed. The countdown on screen is only a display.
+- Reminders use the standard channel with the phone's own notification sound. A run that posts reminders
+  lights a dark screen for about 3 seconds, once however many it posts, so a morning of overdue reminders
+  wakes it once. No full-screen view for reminders, and no Do Not Disturb override.
 
 **Data**
 
@@ -191,16 +143,13 @@ detekt and lint run with no baseline: every finding fails the build.
 
 **Settings**
 
-- Groups: Reminders, Reliability (Reminder health with its status, Battery optimisation), Focus,
-  Appearance, General and Your data. A "Reminders may be late" banner leads when a health check fails.
+- Groups: Reminders, Reliability (Reminder health with its status, Battery optimisation), Appearance,
+  General and Your data. A "Reminders may be late" banner leads when a health check fails.
 - Every choice is the same pill control; on/off settings are switches.
-- Focus: the end signal with Play focus end and Play break end, which play exactly what a real end plays
-  (with a note when the ringer is on vibrate or silent), and Caffeinated. The Do Not Disturb override
-  stays with Reminders.
 - Appearance: theme (System, Light, Dark), a black background for the dark theme, and the accent (ink
   blue, violet, teal or graphite).
 - General: time format, 12-hour by default; week starts on, following the phone by default, or Monday or
-  Sunday; haptic feedback, on by default, for completing a task and the timer's controls.
+  Sunday; haptic feedback, on by default, for completing a task.
 
 **Design**
 
@@ -221,7 +170,7 @@ Where a rule names a test, that test enforces it; a rule that can be checked by 
 - The manifest never declares the internet permission (`PermissionTripwireTest`).
 - Export then import restores everything without loss (`BackupRoundTripTest`). New backup fields are
   optional with defaults so older files still import.
-- Every reminder and every timer end goes through the one scheduling path; no second mechanism.
+- Every reminder goes through the one scheduling path; no second mechanism.
 - Time zone is read only through `DeviceClock` (`DeviceClockTest`).
 - The app's name lives only in the `app_name` string; other strings take it as an argument
   (`AppNameTripwireTest`).
@@ -234,7 +183,7 @@ Where a rule names a test, that test enforces it; a rule that can be checked by 
 
 ## Non-goals
 
-Habit tracking (streaks, check-ins), labels, nested projects and sections, a
+Habit tracking (streaks, check-ins), labels, nested projects and sections, a focus or pomodoro timer, a
 global quick-add or home-screen shortcut flow, keyboard shortcuts, encryption, sync, accounts,
 collaboration, AI features, points or streaks, location reminders, importers for other apps' files, and
 desktop or web versions.

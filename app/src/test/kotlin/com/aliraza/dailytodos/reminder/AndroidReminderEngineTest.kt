@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.Application
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
 import android.graphics.Typeface
@@ -86,9 +87,9 @@ class AndroidReminderEngineTest {
     fun postsOneUngroupedNotificationPerTaskWithCompleteAndSnooze() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val poster = poster()
-        assertTrue(poster.post(content("a", "Call bank"), false))
-        assertTrue(poster.post(content("b", "Gym", ReminderKind.OVERDUE), false))
-        assertTrue(poster.post(content("a", "Call bank", ReminderKind.OVERDUE), false))
+        assertTrue(poster.post(content("a", "Call bank")))
+        assertTrue(poster.post(content("b", "Gym", ReminderKind.OVERDUE)))
+        assertTrue(poster.post(content("a", "Call bank", ReminderKind.OVERDUE)))
 
         assertEquals(setOf("a", "b"), poster.shownTaskIds())
         val notifications = shadowOf(notificationManager).allNotifications
@@ -107,7 +108,7 @@ class AndroidReminderEngineTest {
     @Test
     fun theTitleIsTheTaskAndTheBodySaysWhenAndWhere() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        poster().post(content("a", "Call bank"), false)
+        poster().post(content("a", "Call bank"))
         val notification = shadowOf(notificationManager).allNotifications.single()
         assertEquals("Call bank", notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertEquals("Today 4:00 PM · Inbox", notification.text().toString())
@@ -116,7 +117,7 @@ class AndroidReminderEngineTest {
     @Test
     fun overdueIsWrittenFirstInBoldRed() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        poster().post(content("a", "Renew passport", ReminderKind.OVERDUE, dueDate = today.minusDays(1)), false)
+        poster().post(content("a", "Renew passport", ReminderKind.OVERDUE, dueDate = today.minusDays(1)))
         val text = shadowOf(notificationManager).allNotifications.single().text() as Spanned
         assertEquals("Overdue · Tue 4:00 PM · Inbox", text.toString())
         val bold = text.getSpans(0, text.length, StyleSpan::class.java).single()
@@ -130,7 +131,7 @@ class AndroidReminderEngineTest {
     @Test
     fun theTestReminderIsTitledAsATestAndOpensNoTask() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        poster().post(content(TestReminder.TASK_ID, ""), false)
+        poster().post(content(TestReminder.TASK_ID, ""))
         val notification = shadowOf(notificationManager).allNotifications.single()
         assertEquals("Test reminder", notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         val opens = shadowOf(notification.contentIntent).savedIntent
@@ -138,18 +139,43 @@ class AndroidReminderEngineTest {
     }
 
     @Test
-    fun doNotDisturbOverrideUsesTheAlarmChannel() {
+    fun remindersUseTheStandardChannelAsReminders() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        poster().post(content("a", "Call bank"), dndOverride = true)
+        poster().post(content("a", "Call bank"))
         val notification = shadowOf(notificationManager).allNotifications.single()
-        assertEquals(NotificationChannels.REMINDERS_DND, notification.channelId)
-        assertEquals(Notification.CATEGORY_ALARM, notification.category)
+        assertEquals(NotificationChannels.REMINDERS, notification.channelId)
+        assertEquals(Notification.CATEGORY_REMINDER, notification.category)
+    }
+
+    /** The Do Not Disturb override's channel, left by earlier versions, is removed on start. */
+    @Test
+    fun theRetiredDndChannelIsRemoved() {
+        notificationManager.createNotificationChannel(
+            NotificationChannel("reminders_dnd", "Old", NotificationManager.IMPORTANCE_HIGH),
+        )
+        NotificationChannels.ensure(app)
+        val ids = notificationManager.notificationChannels.map { it.id }
+        assertFalse("reminders_dnd" in ids)
+        assertTrue(NotificationChannels.REMINDERS in ids)
+    }
+
+    /** The focus timer's channels, left by earlier versions, are removed on start. */
+    @Test
+    fun theRetiredTimerChannelsAreRemoved() {
+        listOf("timer_end", "timer_running").forEach {
+            notificationManager.createNotificationChannel(
+                NotificationChannel(it, "Old", NotificationManager.IMPORTANCE_HIGH),
+            )
+        }
+        NotificationChannels.ensure(app)
+        val ids = notificationManager.notificationChannels.map { it.id }
+        assertEquals(listOf(NotificationChannels.REMINDERS), ids)
     }
 
     @Test
     fun withoutNotificationPermissionNothingIsPosted() {
         shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        val posted = poster().post(content("a", "Call bank"), false)
+        val posted = poster().post(content("a", "Call bank"))
         assertFalse(posted)
         assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
     }

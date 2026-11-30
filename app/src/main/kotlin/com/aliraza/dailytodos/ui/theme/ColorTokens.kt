@@ -52,7 +52,7 @@ data class ColorTokens(
     val onDanger: Color,
     /** A warning banner's surface, under ink and [danger] text. */
     val dangerContainer: Color,
-    /** The focus timer's break: its arc, chips, button and the now-focusing bar. Text, so 4.5:1. */
+    /** Good news: all checks pass, nothing to fix. Text, so 4.5:1. */
     val rest: Color,
     val onRest: Color,
     val restContainer: Color,

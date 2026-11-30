@@ -33,10 +33,6 @@ object AppButtons {
     @Composable
     fun primary() = with(MaterialTheme.tokens) { ButtonColors(accent, onAccent) }
 
-    /** The main action on a break: solid break green. */
-    @Composable
-    fun rest() = with(MaterialTheme.tokens) { ButtonColors(rest, onRest) }
-
     /** A secondary action that still belongs to the accent: accent container. */
     @Composable
     fun tonal() = with(MaterialTheme.tokens) { ButtonColors(accentContainer, onAccentContainer) }

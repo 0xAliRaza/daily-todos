@@ -63,7 +63,6 @@ import com.aliraza.dailytodos.R
 import com.aliraza.dailytodos.core.model.Priority
 import com.aliraza.dailytodos.core.model.Repeat
 import com.aliraza.dailytodos.core.model.Task
-import com.aliraza.dailytodos.ui.focus.focusDuration
 import com.aliraza.dailytodos.ui.theme.button
 import com.aliraza.dailytodos.ui.theme.meta
 import com.aliraza.dailytodos.ui.theme.section
@@ -230,8 +229,6 @@ data class RowMeta(
     val subtasks: Pair<Int, Int>? = null,
     /** When a done task was ticked: its row shows "Done 5:48 PM" in place of the due date. */
     val doneAt: LocalTime? = null,
-    /** Time focused on the task, already written ("25 min focus"); null leaves it out. */
-    val focus: String? = null,
     /** How long ago a time passed earlier today: "4:00 PM · 2 h ago". Null for any other task. */
     val passedFor: Duration? = null,
     /** How the task repeats; null for a one-off. */
@@ -364,8 +361,7 @@ private fun DrawScope.drawCheck(progress: Float, color: Color) {
 
 /**
  * The meta line: when it is due (or when it was done), how long it is planned to take, how it repeats,
- * its list, its sub-tasks and its focus time,
- * each with a 14 dp icon, wrapping onto a second line when the row is narrow.
+ * its list and its sub-tasks, each with a 14 dp icon, wrapping onto a second line when the row is narrow.
  */
 @Composable
 private fun MetaLine(today: LocalDate, meta: RowMeta, done: Boolean, hasNotes: Boolean, fold: SubtaskFold?) {
@@ -377,18 +373,17 @@ private fun MetaLine(today: LocalDate, meta: RowMeta, done: Boolean, hasNotes: B
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         whenText?.let { WhenItem(it, meta, done) }
-        meta.duration?.takeIf { !done }?.let { MetaItem(AppIcons.Hourglass, focusDuration(it)) }
+        meta.duration?.takeIf { !done }?.let { MetaItem(AppIcons.Hourglass, durationLabel(it)) }
         meta.repeat?.takeIf { !done }?.let { MetaItem(AppIcons.Repeat, repeatLabel(it)) }
         meta.subtasks?.let { (ticked, total) -> SubtaskCount(ticked, total, fold) }
         meta.listName?.let { MetaItem(AppIcons.Lists, it) }
-        meta.focus?.let { MetaItem(AppIcons.Timer, it) }
         if (hasNotes && !done) MetaItem(AppIcons.Notes, null)
     }
 }
 
 /** Whether the meta line has anything besides when the task is due. */
 private fun RowMeta.hasExtras(hasNotes: Boolean): Boolean =
-    listName != null || subtasks != null || focus != null || repeat != null || duration != null || hasNotes
+    listName != null || subtasks != null || repeat != null || duration != null || hasNotes
 
 /** "Done 5:48 PM" for a done task; else "Fri 27 Nov 4:00 PM", with " · 2 h ago" for a time passed today. */
 @Composable

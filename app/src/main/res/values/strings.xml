@@ -66,7 +66,6 @@
     <string name="list_delete_title">Delete “%1$s”?</string>
     <string name="list_delete_body">Its tasks are deleted with it. You can still undo right after.</string>
     <string name="action_reschedule">Reschedule</string>
-    <string name="action_focus">Focus</string>
     <string name="lists_title">Lists</string>
     <string name="list_new">New list</string>
     <string name="list_rename">Rename list</string>
@@ -133,41 +132,11 @@
     <string name="reminder_overdue">Overdue</string>
     <string name="channel_reminders">Reminders</string>
     <string name="channel_reminders_description">One notification for each task when it is due.</string>
-    <string name="channel_reminders_dnd">Reminders through Do Not Disturb</string>
-    <string name="channel_reminders_dnd_description">Used instead of Reminders when the Do Not Disturb setting is on.</string>
 
-    <!-- Focus timer -->
-    <string name="focus_title">Focus</string>
-    <string name="focus_label">Focus</string>
-    <string name="focus_break">Break</string>
-    <string name="focus_paused">Paused</string>
-    <string name="focus_minutes">%1$d min</string>
-    <string name="focus_start">Start focus</string>
-    <string name="focus_start_break">Start break</string>
-    <string name="focus_skip_break">Skip break</string>
-    <string name="focus_pause">Pause</string>
-    <string name="focus_resume">Resume</string>
-    <string name="focus_stop">Stop</string>
-    <string name="focus_end_break">End break</string>
-    <string name="focus_progress_focus">Focus · ends at %1$s</string>
-    <string name="focus_progress_break">Break · ends at %1$s</string>
-    <string name="focus_paused_left">Paused · %1$d min left</string>
-    <string name="focus_alert_focus_done">%1$d min of focus done</string>
-    <string name="focus_alert_break_done">Break is over</string>
-    <string name="focus_break_time">Break time</string>
-    <string name="focus_other_running">Starting here ends the timer on “%1$s”.</string>
+    <!-- Planned lengths -->
+    <string name="duration_minutes">%1$d min</string>
     <string name="duration_hours">%1$d h</string>
     <string name="duration_hours_minutes">%1$d h %2$d min</string>
-    <plurals name="focus_sessions">
-        <item quantity="one">%1$d session</item>
-        <item quantity="other">%1$d sessions</item>
-    </plurals>
-    <string name="task_focus_none">Focus on this task</string>
-    <string name="task_focus_total">Focused %1$s · %2$s</string>
-    <string name="task_focus_plan_total">Focused %1$s of %2$s · %3$s</string>
-    <string name="channel_timer_end">Timer ends</string>
-    <string name="channel_timer_description">When focus or a break ends. The app plays the sound and vibration itself.</string>
-    <string name="channel_timer_running">Timer running</string>
 
     <!-- part A -->
     <string name="settings_heads_up_hint">For tasks with a time</string>
@@ -176,7 +145,6 @@
         <item quantity="one">%1$d thing to fix</item>
         <item quantity="other">%1$d things to fix</item>
     </plurals>
-    <string name="settings_signal_hint">When focus or a break ends</string>
     <string name="settings_clock">Time format</string>
     <string name="clock_12">12-hour</string>
     <string name="clock_24">24-hour</string>
@@ -195,61 +163,14 @@
     <string name="settings_overdue">Overdue reminders</string>
     <string name="settings_overdue_hint">Remind me each morning about missed tasks</string>
     <string name="settings_overdue_time">Remind at</string>
-    <string name="settings_dnd">Break through Do Not Disturb</string>
-    <string name="settings_dnd_hint">Reminders and timer ends ring on silent</string>
     <string name="settings_reliability">Reliability</string>
-        <string name="settings_battery">Battery optimisation</string>
+    <string name="settings_battery">Battery optimisation</string>
     <string name="settings_battery_ok">Unrestricted</string>
-    <string name="settings_focus">Focus</string>
-    <string name="stats_title">Focus stats</string>
-    <string name="settings_signal">End signal</string>
-    <string name="keep_screen_on">Caffeinated</string>
-    <string name="caffeinated_on_title">Caffeinated</string>
-    <string name="caffeinated_on_detail">The screen stays on while focusing</string>
-    <string name="caffeinated_off_title">Decaf</string>
-    <string name="caffeinated_off_detail">The screen can sleep again</string>
-    <string name="settings_keep_screen_on_hint">Keeps the screen on while focus or a break counts down</string>
-    <string name="signal_sound">Sound</string>
-    <string name="signal_vibrate">Vibrate</string>
-    <string name="signal_both">Both</string>
     <string name="settings_general">General</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="settings_data">Your data</string>
-
-    <!-- Focus stats -->
-    <string name="stats_today">Today</string>
-    <string name="stats_week">This week</string>
-    <string name="stats_sessions">Sessions</string>
-    <string name="stats_last_days">Last 7 days</string>
-    <string name="stats_deleted">Deleted tasks</string>
-    <string name="stats_empty_title">No focus yet</string>
-    <string name="stats_empty_body">Swipe a task right to focus on it. The time you spend shows up here.</string>
-    <plurals name="fact_moon_laser">
-        <item quantity="one">trip of laser light to the Moon and back</item>
-        <item quantity="other">trips of laser light to the Moon and back</item>
-    </plurals>
-    <plurals name="fact_sunlight">
-        <item quantity="one">journey of sunlight to Earth</item>
-        <item quantity="other">journeys of sunlight to Earth</item>
-    </plurals>
-    <plurals name="fact_iss_orbit">
-        <item quantity="one">orbit of the Space Station around Earth</item>
-        <item quantity="other">orbits of the Space Station around Earth</item>
-    </plurals>
-    <plurals name="fact_mayfly">
-        <item quantity="one">whole adult life of a mayfly</item>
-        <item quantity="other">whole adult lives of a mayfly</item>
-    </plurals>
-    <plurals name="fact_apollo_11">
-        <item quantity="one">Apollo 11 trip from launch to the Moon</item>
-        <item quantity="other">Apollo 11 trips from launch to the Moon</item>
-    </plurals>
-    <plurals name="fact_moon_orbit">
-        <item quantity="one">orbit of the Moon around Earth</item>
-        <item quantity="other">orbits of the Moon around Earth</item>
-    </plurals>
 
     <!-- Backup -->
     <string name="backup_export">Export backup</string>
@@ -317,9 +238,7 @@
     <string name="week_next">Next week</string>
     <!-- part C -->
     <string name="calendar_done">Done · %1$d</string>
-    <string name="calendar_done_focused">Done · %1$d · %2$s focused</string>
     <string name="calendar_done_at">Done %1$s</string>
-    <string name="calendar_done_at_focused">Done %1$s · Focused %2$s</string>
     <string name="health_all_set">All set</string>
     <plurals name="health_to_fix">
         <item quantity="one">%1$d thing to fix</item>

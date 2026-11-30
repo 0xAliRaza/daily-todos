@@ -2,7 +2,6 @@
 <resources>
     <!-- The launch frame, before the theme paints the window: the light page; values-night has the dark one. -->
     <color name="window_background">#FFFFFFFF</color>
-    <!-- Notification tints: the ink-blue brand colour, and green for a break. -->
+    <!-- The notification tint: the ink-blue brand colour. -->
     <color name="notification_accent">#FF2563EB</color>
-    <color name="notification_rest">#FF058527</color>
 </resources>

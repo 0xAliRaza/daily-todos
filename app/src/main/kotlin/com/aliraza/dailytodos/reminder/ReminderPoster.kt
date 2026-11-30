@@ -46,7 +46,7 @@ data class ReminderContent(
 /** Posts and removes reminder notifications: one per task, never grouped, never summarised. */
 interface ReminderPoster {
     /** Returns false when the system would not show it (notifications not allowed). */
-    fun post(content: ReminderContent, dndOverride: Boolean): Boolean
+    fun post(content: ReminderContent): Boolean
 
     fun cancel(taskId: String)
 
@@ -57,18 +57,17 @@ interface ReminderPoster {
 class AndroidReminderPoster(private val context: Context, private val clock: Clock) : ReminderPoster {
     private val manager = NotificationManagerCompat.from(context)
 
-    override fun post(content: ReminderContent, dndOverride: Boolean): Boolean {
+    override fun post(content: ReminderContent): Boolean {
         if (!context.canPostNotifications()) return false
         NotificationChannels.ensure(context)
-        val channel = if (dndOverride) NotificationChannels.REMINDERS_DND else NotificationChannels.REMINDERS
-        val notification = NotificationCompat.Builder(context, channel)
+        val notification = NotificationCompat.Builder(context, NotificationChannels.REMINDERS)
             .setSmallIcon(R.drawable.ic_stat_daily)
             .setColor(context.getColor(R.color.notification_accent))
             .setContentTitle(if (content.isTest) context.getString(R.string.reminder_test_title) else content.title)
             .setContentText(body(content))
             .setWhen(content.at.toEpochMilli())
             .setShowWhen(true)
-            .setCategory(if (dndOverride) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openTask(content.taskId.takeUnless { content.isTest }))

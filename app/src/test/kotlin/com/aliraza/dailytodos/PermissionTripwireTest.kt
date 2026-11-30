@@ -21,6 +21,9 @@ class PermissionTripwireTest {
         "android.permission.RECEIVE_BOOT_COMPLETED" to null,
         "android.permission.VIBRATE" to null,
         "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" to null,
+        // A run that posts reminders turns a dark screen on for a moment.
+        "android.permission.WAKE_LOCK" to null,
+        "android.permission.TURN_SCREEN_ON" to null,
         // androidx.core declares and uses this signature permission so that receivers it registers at
         // runtime are not exported. It is private to this app and grants nothing to anyone else.
         "com.aliraza.dailytodos.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" to null,

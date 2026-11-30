@@ -6,17 +6,12 @@ import androidx.lifecycle.viewModelScope
 import com.aliraza.dailytodos.R
 import com.aliraza.dailytodos.core.backup.BackupContent
 import com.aliraza.dailytodos.core.backup.BackupReadResult
-import com.aliraza.dailytodos.core.focus.EndPlan
-import com.aliraza.dailytodos.core.focus.FocusPhase
-import com.aliraza.dailytodos.core.focus.Ringer
 import com.aliraza.dailytodos.core.model.Settings
-import com.aliraza.dailytodos.core.model.TimerSignal
 import com.aliraza.dailytodos.data.BackupRepository
 import com.aliraza.dailytodos.data.SettingsRepository
 import com.aliraza.dailytodos.data.TaskRepository
 import com.aliraza.dailytodos.data.db.ReminderLogDao
 import com.aliraza.dailytodos.data.db.toDomain
-import com.aliraza.dailytodos.reminder.EndSignalPlayer
 import com.aliraza.dailytodos.reminder.TestReminder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -33,20 +28,6 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.time.Clock
 
-/**
- * Why the phone's [ringer] changes what a round's end plays for [signal], as a string resource, or null
- * when it plays as picked. Read off [EndPlan] so the note says what a real end does.
- */
-@StringRes
-internal fun ringerNote(signal: TimerSignal, ringer: Ringer, asAlarm: Boolean): Int? {
-    val plan = EndPlan.of(signal, ringer, asAlarm)
-    return when {
-        plan == EndPlan.of(signal, Ringer.NORMAL, asAlarm) -> null
-        plan.sound || plan.buzz != null -> R.string.settings_signal_vibrate_note
-        else -> R.string.settings_signal_silent_note
-    }
-}
-
 /** Settings, backups and the reminder health screen. */
 class SettingsViewModel(
     private val settingsRepo: SettingsRepository,
@@ -55,7 +36,6 @@ class SettingsViewModel(
     reminderLog: ReminderLogDao,
     private val clock: Clock,
     private val testReminder: TestReminder,
-    private val endSignal: EndSignalPlayer = EndSignalPlayer.None,
 ) : ViewModel() {
     val settings: StateFlow<Settings> = settingsRepo.observe().stateIn(
         viewModelScope,
@@ -68,17 +48,9 @@ class SettingsViewModel(
      * no titles, so a renamed task shows its new name and a deleted one shows as deleted.
      */
     val history: StateFlow<List<HistoryItem>> =
-        combine(reminderLog.observeAll(), tasks.observeNamedTasks()) { rows, named ->
-            historyItems(rows.take(HISTORY_SHOWN).map { it.toDomain() }, named.mapValues { (_, task) -> task.title })
+        combine(reminderLog.observeAll(), tasks.observeTitles()) { rows, titles ->
+            historyItems(rows.take(HISTORY_SHOWN).map { it.toDomain() }, titles)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), emptyList())
-
-    /**
-     * The quiet line under the end signal previews, as a string resource: what the phone's sound mode
-     * holds back from the picked signal, or null when it plays as picked.
-     */
-    val signalNote: StateFlow<Int?> = combine(settings, endSignal.observeRinger()) { s, ringer ->
-        ringerNote(s.timerSignal, ringer, s.dndOverride)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), null)
 
     /** A checked backup waiting for the user to confirm the replace. */
     val pendingImport = MutableStateFlow<BackupContent?>(null)
@@ -147,12 +119,6 @@ class SettingsViewModel(
             testReminder.send()
             say(R.string.health_test_sent)
         }
-    }
-
-    /** Plays exactly what the end of a round of [ended] plays now, with the picked signal and DND override. */
-    fun previewEnd(ended: FocusPhase) {
-        val s = settings.value
-        endSignal.play(ended, s.timerSignal, asAlarm = s.dndOverride)
     }
 
     private fun say(@StringRes text: Int) {

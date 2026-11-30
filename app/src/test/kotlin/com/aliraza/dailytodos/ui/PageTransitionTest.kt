@@ -86,7 +86,7 @@ class PageTransitionTest {
             nav = remember { Navigation(listOf(Route.UPCOMING)) }
             pages = rememberPageTransition(nav, backEnabled = true, seek)
         }
-        compose.runOnIdle { seek.drag(Route.FOCUS, fraction = 0.05f, edge = 0f) }
+        compose.runOnIdle { seek.drag(Route.LISTS, fraction = 0.05f, edge = 0f) }
         compose.waitForIdle()
         compose.runOnIdle { seek.drag(Route.TODAY, fraction = 0.05f, edge = 0f) }
         compose.waitForIdle()

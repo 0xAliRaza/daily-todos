@@ -5,13 +5,10 @@ import java.time.Instant
 class FakePoster(var allowed: Boolean = true) : ReminderPoster {
     val posted = mutableListOf<ReminderContent>()
     val shown = mutableSetOf<String>()
-    var lastDndOverride: Boolean? = null
-
-    override fun post(content: ReminderContent, dndOverride: Boolean): Boolean {
+    override fun post(content: ReminderContent): Boolean {
         if (!allowed) return false
         posted += content
         shown += content.taskId
-        lastDndOverride = dndOverride
         return true
     }
 
@@ -44,5 +41,14 @@ class FakeAlarm : AlarmArmer {
     override fun cancel() {
         armedAt = null
         cancelled = true
+    }
+}
+
+/** Counts how often the screen was lit. */
+class FakeScreenWaker : ScreenWaker {
+    var wakes = 0
+
+    override fun wake() {
+        wakes++
     }
 }

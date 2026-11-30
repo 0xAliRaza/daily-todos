@@ -21,12 +21,16 @@ private const val WEEK_DAYS = 7L
 private const val MINUTES_PER_HOUR = 60L
 
 /** A length to read: "25 min", "2 h", "1 h 20 min". */
+@Composable
+fun durationLabel(duration: Duration): String = durationText(duration, LocalResources.current)
+
+/** [durationLabel] outside composition. */
 fun durationText(duration: Duration, resources: Resources): String {
     val minutes = duration.toMinutes()
     val hours = minutes / MINUTES_PER_HOUR
     val rest = minutes % MINUTES_PER_HOUR
     return when {
-        hours == 0L -> resources.getString(R.string.focus_minutes, rest.toInt())
+        hours == 0L -> resources.getString(R.string.duration_minutes, rest.toInt())
         rest == 0L -> resources.getString(R.string.duration_hours, hours.toInt())
         else -> resources.getString(R.string.duration_hours_minutes, hours.toInt(), rest.toInt())
     }

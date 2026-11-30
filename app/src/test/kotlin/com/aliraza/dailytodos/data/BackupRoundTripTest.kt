@@ -44,7 +44,6 @@ class BackupRoundTripTest {
         val tasks = TaskRepository(db, clock, settings) {}
         val subtasks = SubtaskRepository(db.subtasks())
         val backup = BackupRepository(db, settings, clock) {}
-        val timers = TimerRepository(db.timer(), db.focusSessions(), db.tasks(), settings, clock) {}
     }
 
     private fun newPhone() = Phone(
@@ -67,7 +66,6 @@ class BackupRoundTripTest {
                 clockFormat = ClockFormat.H24,
                 weekStart = WeekStart.SUNDAY,
                 haptics = false,
-                keepScreenOn = true,
             )
         }
         lists.rename(AppDatabase.DEFAULT_LIST_ID, "Today stuff")
@@ -99,8 +97,6 @@ class BackupRoundTripTest {
         )
         tasks.completions.complete(listOf(plants.id))
         val gone = tasks.addTask(NewTask("Deleted one"))
-        timers.record(bank.id, Duration.ofMinutes(25), Instant.parse("2026-11-18T10:00:00Z"))
-        timers.record(gone.id, Duration.ofMinutes(10), Instant.parse("2026-11-18T10:30:00Z"))
         tasks.setDeleted(listOf(gone.id), deleted = true)
         db.reminderLog().insert(
             ReminderLogEntity(
@@ -129,12 +125,6 @@ class BackupRoundTripTest {
         assertEquals(listOf(Duration.ofMinutes(45), Duration.ofMinutes(45)), plants.map { it.duration })
         assertEquals(export.at, restored.settings.current().lastBackupAt)
         assertEquals(original.settings.current(), restored.settings.current())
-        // Focus on the deleted task travels without it and still counts.
-        assertEquals(
-            listOf(Duration.ofMinutes(25), Duration.ofMinutes(10)),
-            restored.backup.snapshot().focusSessions.map { it.focused },
-        )
-        assertEquals(null, restored.backup.snapshot().focusSessions.last().taskId)
     }
 
     @Test

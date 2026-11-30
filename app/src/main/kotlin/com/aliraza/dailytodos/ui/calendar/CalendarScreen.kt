@@ -71,8 +71,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliraza.dailytodos.R
-import com.aliraza.dailytodos.core.focus.DoneDay
-import com.aliraza.dailytodos.core.focus.DoneTask
+import com.aliraza.dailytodos.core.model.DoneDay
+import com.aliraza.dailytodos.core.model.DoneTask
 import com.aliraza.dailytodos.core.model.Priority
 import com.aliraza.dailytodos.core.model.Task
 import com.aliraza.dailytodos.ui.AddButtonClearance
@@ -93,7 +93,6 @@ import com.aliraza.dailytodos.ui.components.rowDivider
 import com.aliraza.dailytodos.ui.components.sectionDate
 import com.aliraza.dailytodos.ui.components.timeLabel
 import com.aliraza.dailytodos.ui.components.weekdayShort
-import com.aliraza.dailytodos.ui.focus.focusDuration
 import com.aliraza.dailytodos.ui.tasks.RowContext
 import com.aliraza.dailytodos.ui.tasks.TaskItem
 import com.aliraza.dailytodos.ui.tasks.TasksViewModel
@@ -652,9 +651,8 @@ private fun PickedDay(day: LocalDate, today: LocalDate, open: Int) {
 }
 
 /**
- * What was ticked off on the picked day, under its open tasks: "Done · 3 · 1 h 20 min focused", then
- * each task crossed out with when it was done and its focus that day. Tapping one opens it, where it can
- * be reopened.
+ * What was ticked off on the picked day, under its open tasks: "Done · 3", then each task crossed out
+ * with when it was done. Tapping one opens it, where it can be reopened.
  */
 private fun LazyListScope.doneSection(done: DoneDay, ctx: RowContext) {
     if (done.tasks.isEmpty()) return
@@ -666,20 +664,15 @@ private fun LazyListScope.doneSection(done: DoneDay, ctx: RowContext) {
 /** A quiet line, like the folded "Completed" one elsewhere, so done tasks don't compete with open ones. */
 @Composable
 private fun DoneHeader(done: DoneDay) {
-    val count = done.tasks.size
     Text(
-        if (done.focused.toMinutes() > 0) {
-            stringResource(R.string.calendar_done_focused, count, focusDuration(done.focused))
-        } else {
-            stringResource(R.string.calendar_done, count)
-        },
+        stringResource(R.string.calendar_done, done.tasks.size),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.tokens.ink2,
         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 14.dp, bottom = 8.dp),
     )
 }
 
-/** A done task: its ticked box, its title crossed out and "Done 3:12 PM · Focused 45 min". */
+/** A done task: its ticked box, its title crossed out and "Done 3:12 PM". */
 @Composable
 private fun DoneRow(done: DoneTask, ctx: RowContext) {
     val task = done.task
@@ -703,19 +696,13 @@ private fun DoneRow(done: DoneTask, ctx: RowContext) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(doneMeta(done), style = MaterialTheme.typography.meta, color = muted, maxLines = 1)
+            Text(
+                stringResource(R.string.calendar_done_at, timeLabel(done.at)),
+                style = MaterialTheme.typography.meta,
+                color = muted,
+                maxLines = 1,
+            )
         }
-    }
-}
-
-/** "Done 3:12 PM · Focused 45 min", or just "Done 3:12 PM" without focus that day. */
-@Composable
-private fun doneMeta(done: DoneTask): String {
-    val at = timeLabel(done.at)
-    return if (done.focused.toMinutes() > 0) {
-        stringResource(R.string.calendar_done_at_focused, at, focusDuration(done.focused))
-    } else {
-        stringResource(R.string.calendar_done_at, at)
     }
 }
 

@@ -1,7 +1,6 @@
 package com.aliraza.dailytodos.data
 
 import androidx.room.withTransaction
-import com.aliraza.dailytodos.core.focus.FocusTask
 import com.aliraza.dailytodos.core.model.NewTask
 import com.aliraza.dailytodos.core.model.Task
 import com.aliraza.dailytodos.core.reminder.ReminderRules
@@ -31,7 +30,7 @@ class TaskRepository(
     private val tasks = db.tasks()
     private val lists = db.lists()
 
-    /** What was done on each day, with the focus spent on it. */
+    /** What was done on each day. */
     val done = DoneLog(db, clock)
 
     /** Completing, undoing a completion and reopening: the one way a task is ticked off. */
@@ -78,12 +77,9 @@ class TaskRepository(
     /** The task can still be worked on: not done, not deleted, nor in a deleted list. */
     suspend fun isOpen(id: String): Boolean = tasks.isOpen(id)
 
-    /**
-     * Every task that is not deleted, done ones included, by id with its title and list: what Focus stats
-     * and the reminder history name their rows by.
-     */
-    fun observeNamedTasks(): Flow<Map<String, FocusTask>> =
-        tasks.observeKeptTitles().map { rows -> rows.associate { it.id to FocusTask(it.title, it.listId) } }
+    /** The title of every task that is not deleted, done ones included, by id: what the reminder history shows. */
+    fun observeTitles(): Flow<Map<String, String>> =
+        tasks.observeKeptTitles().map { rows -> rows.associate { it.id to it.title } }
 
     // Task writes
 

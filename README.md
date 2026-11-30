@@ -6,8 +6,7 @@ Type a task in one line — `Call bank tomorrow 4pm p1`, `Milk #groceries` — a
 and list are picked out as you type. Every dated task reminds you on time, even with battery saving on,
 after a restart, or when the phone was switched off across the reminder time.
 
-**Status:** 0.3.0, with an Inbox, a Focus tab, repeating tasks and planned lengths. It is used daily, and rough
-edges get fixed as they show up.
+**Status:** 0.3.0, with an Inbox, repeating tasks and planned lengths. It is used daily, and rough edges get fixed as they show up.
 
 ## Why
 
@@ -23,26 +22,18 @@ Daily Todos stays small on purpose:
 
 - Lists (one built-in Inbox plus your own), sub-tasks, three optional priorities, and repeating tasks
   ("every day", "every mon wed", "every month on the 5th").
-- Five tabs: Inbox, Today, Upcoming (a week list with a strip, or a Day, 3-day, Week or Month calendar),
-  Focus and Lists; swipe sideways to move between them; search; undo on every action. When a task lands
+- Four tabs: Inbox, Today, Upcoming (a week list with a strip, or a Day, 3-day, Week or Month calendar)
+  and Lists; swipe sideways to move between them; search; undo on every action. When a task lands
   somewhere other than the screen you're on, a note says where, with a button to go there.
-- Swipe a task right to focus on it, left to delete it. Reschedule from the task, from a multi-select, or
-  every overdue task at once.
+- Swipe a task right to reschedule it, left to delete it. Reschedule also from the task, from a
+  multi-select, or every overdue task at once.
 - Pick the date, repeat, priority or list by hand while adding, or just type them.
-- Plan how long a task takes ("for 1 hour", or the Duration row): the timer counts down what is left of
-  it, offers Complete once you've focused that long, and the calendar draws the task that tall.
+- Plan how long a task takes ("for 1 hour", or the Duration row): the calendar draws the task that tall.
 - One notification per task, naming when and which list, with Complete and Snooze; overdue tasks remind
-  again the next morning.
+  again the next morning. A reminder turns a dark screen on for a moment, once however many arrive.
 - A Reminder health screen that checks every permission and battery setting for your phone's maker and
   keeps a history of when each reminder was due and when it actually fired.
-- A Focus tab: type what you're working on (an existing task or a new one) and start. A focus timer for
-  each task, with focus and break rounds whose ends are scheduled like reminders and
-  signalled by sound, a long vibration or both. A bar shows the running round on every screen.
-- Drag around the focus dial to set a round's length; switch Caffeinated on (the Screen on chip on the timer)
-  to keep the screen awake while a round counts down.
-- Focus stats over 7 days, 30 days or all time: a chart, and where the time went by task and by list.
-- Play the exact focus-end and break-end signals from Settings to check how they sound.
-- The calendar shows what was done on a picked day and how long each task was focused.
+- The calendar shows what was done on a picked day.
 - Light, dark or pure black for OLED screens, in one of four accents: ink blue, violet, teal or graphite.
 - A 12-hour or 24-hour clock, the week starting on the phone's first day or on Monday or Sunday, and
   haptic feedback you can switch off.
@@ -67,20 +58,17 @@ Daily Todos stays small on purpose:
    task. A task without a date stays undated in its list (the Inbox unless you tag one) and never
    reminds. A dated task without a time reminds at your default time (10:00).
 2. **Act on a task:** tap the round box to complete it, tap the task to edit it, swipe it right to
-   focus on it, swipe it left to delete it, long-press to select several. Every action can be undone.
+   reschedule it, swipe it left to delete it, long-press to select several. Every action can be undone.
 3. **Move around:** the tabs at the bottom, or swipe sideways on an empty part of the screen.
-4. **Focus:** on the Focus tab, type or pick a task, then pick or drag a length on the dial, start, and
-   take a break when the round ends. The chart button at the top opens your stats. The mug
-   at the top keeps the screen on while a round runs.
-5. **Make sure reminders arrive:** open Settings → Reminder health once. It checks permissions and
+4. **Make sure reminders arrive:** open Settings → Reminder health once. It checks permissions and
    battery settings, shows the steps for your phone's maker, and can send a test reminder.
-6. **Back up:** Settings → Export saves everything as one JSON file; Import restores it.
+5. **Back up:** Settings → Export saves everything as one JSON file; Import restores it.
 
 ## What it does not do
 
-Habit tracking (streaks, check-ins), labels, nested projects or sections, home-screen
-quick add, keyboard shortcuts, encryption, sync, accounts, collaboration, AI features, points or streaks,
-location reminders, importing other apps' files, and desktop or web versions.
+Habit tracking (streaks, check-ins), labels, nested projects or sections, a focus or pomodoro timer,
+home-screen quick add, keyboard shortcuts, encryption, sync, accounts, collaboration, AI features, points
+or streaks, location reminders, importing other apps' files, and desktop or web versions.
 
 ## Install
 

@@ -32,7 +32,7 @@ class TabSwipeTest {
 
     @Test
     fun leftGoesToTheNextTabAndRightToThePrevious() {
-        assertEquals(Route.FOCUS, swipedTab(Route.UPCOMING, dx = -200f, threshold = 100f))
+        assertEquals(Route.LISTS, swipedTab(Route.UPCOMING, dx = -200f, threshold = 100f))
         assertEquals(Route.TODAY, swipedTab(Route.UPCOMING, dx = 200f, threshold = 100f))
         assertEquals(Route.INBOX, swipedTab(Route.TODAY, dx = 200f, threshold = 100f))
     }
@@ -65,7 +65,7 @@ class TabSwipeTest {
 
     @Test
     fun tabsSlideTowardsTheirPlaceInTheBar() {
-        assertEquals(1, tabSide(Route.TODAY, Route.FOCUS))
+        assertEquals(1, tabSide(Route.TODAY, Route.LISTS))
         assertEquals(-1, tabSide(Route.LISTS, Route.UPCOMING))
         assertEquals(0, tabSide(Route.TODAY, Route.SETTINGS))
     }
@@ -83,7 +83,7 @@ class TabSwipeTest {
         compose.onNodeWithTag("page").performTouchInput {
             swipe(center, center.copy(x = center.x + width / 6f), durationMillis = 1000)
         }
-        assertEquals(listOf(Route.FOCUS), picked)
+        assertEquals(listOf(Route.LISTS), picked)
     }
 
     @Test
@@ -102,7 +102,7 @@ class TabSwipeTest {
         compose.onNodeWithTag("row").performTouchInput { swipeLeft() }
         compose.onNodeWithTag("empty").performTouchInput { swipeLeft() }
         compose.onNodeWithTag("empty").performTouchInput { swipeRight() }
-        assertEquals(listOf(Route.FOCUS, Route.TODAY), picked)
+        assertEquals(listOf(Route.LISTS, Route.TODAY), picked)
     }
 
     @Test

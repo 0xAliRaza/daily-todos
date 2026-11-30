@@ -9,9 +9,9 @@ a public issue. Include the Android version, the phone model and the steps to re
 
 - **No network.** The manifest never declares the internet permission; a test reads the merged manifest
   and fails the build if any permission outside the allowed set appears.
-- **Least privilege.** Exact alarms, notifications, boot completion, vibration and the battery
-  optimisation prompt — nothing else. No storage permission: export and import go through the system file
-  picker.
+- **Least privilege.** Exact alarms, notifications, boot completion, vibration, the battery optimisation
+  prompt, and a short wake lock that turns a dark screen on when reminders arrive — nothing else. No
+  storage permission: export and import go through the system file picker.
 - **Local data only.** Tasks are stored in the app's private database. Android cloud backup and device
   transfer are switched off.
 - **Imports are hostile.** An imported file is size-capped, strictly validated against the backup schema

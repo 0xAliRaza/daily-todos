@@ -46,7 +46,7 @@ test phone before the design depends on them.
 | Module | Contains | Tests |
 | --- | --- | --- |
 | `:core` | Pure Kotlin, no Android imports: domain model, quick-add parser, reminder maths (what is due when), sort rules, backup schema and validation | Fast JVM unit tests |
-| `:app` | Room, the scheduler, receivers, notifications, focus timer, Compose UI, settings, export and import | JVM tests (Robolectric where Android classes are needed) and instrumented tests |
+| `:app` | Room, the scheduler, receivers, notifications, Compose UI, settings, export and import | JVM tests (Robolectric where Android classes are needed) and instrumented tests |
 
 Put logic in `:core` whenever it does not need Android. The application id and base package are
 `com.aliraza.dailytodos`.
@@ -68,24 +68,20 @@ write a migration test from the first schema change.
 - `subtasks`: `id`, `task_id`, `title`, `done`, `position`. One level only.
 - `reminder_log`: `task_id`, due instant, fired-at instant, how it fired (alarm, catch-up, before unlock).
   The newest 200 rows are kept. No titles.
-- `settings` (one row, written on the first change; a missing row means all defaults): default reminder time (10:00), "date-only tasks
-  get a reminder" (on), early heads-up minutes (0, 10, 30 or 60; default 0), overdue reminders (on), overdue
-  reminder time (09:00), Do Not Disturb override (off), focus minutes (25), break minutes (5), the custom
-  focus and break minutes of the timer's fourth chip (90, 20), timer signal (sound, vibrate, both), theme
-  (system, light, dark), clock format (12-hour, 24-hour; default 12-hour), first day of the week (phone,
-  Monday, Sunday; default phone), haptics (on), keep screen on while focusing (off), last backup time.
-- `timer_state` (one row): phase (idle, focus, break due, break), `ends_at`, `task_id` (set whenever the
-  timer is not idle), `paused_remaining_ms`, `round_ms` (the length of the current round). Persisted so the
-  timer survives the process being killed.
-- `focus_sessions`: `id` (auto), `task_id` (nullable; set to null when the task is purged), `started_at`,
-  `ended_at`, `focused_ms`. Indexed on `task_id` and `ended_at`. A row is written when focus ends on its own
-  (full length) or is stopped early, by Stop, completing or deleting the task, or starting another task's
-  timer (the time spent, if 1 minute or more).
+- `settings` (one row, written on the first change; a missing row means all defaults): default reminder
+  time (10:00), "date-only tasks get a reminder" (on), early heads-up minutes (0, 10, 30 or 60; default 0),
+  overdue reminders (on), overdue reminder time (09:00), theme (system, light, dark), accent, black
+  background (off), clock format (12-hour, 24-hour; default 12-hour), first day of the week (phone, Monday,
+  Sunday; default phone), haptics (on), last backup time.
 
-Schema version 5 (2026-11-19). Migration 4 → 5 adds `keep_screen_on` (default off) to `settings`.
-Migration 3 → 4 adds `clock_format` (default `H12`), `week_start` (default
-`PHONE`) and `haptics` (default on) to `settings`. Migration 2 → 3 adds `focus_custom_minutes` (default 90) and
-`break_custom_minutes` (default 20) to `settings`. Migration 1 → 2 adds `focus_sessions`, rebuilds `settings` without
+Schema version 8 (2026-11-30). Migration 7 → 8 removes the focus timer (section 10d): it rebuilds
+`settings` without `dnd_override` and the focus columns (`focus_minutes`, `break_minutes`,
+`focus_custom_minutes`, `break_custom_minutes`, `timer_signal`, `keep_screen_on`), and drops the tables
+`timer_state` and `focus_sessions`, so focus history does not survive the upgrade. Migrations 5 → 6 and
+6 → 7 are in sections 10a and 10b. Migration 4 → 5 adds `keep_screen_on` (default off) to `settings`.
+Migration 3 → 4 adds `clock_format` (default `H12`), `week_start` (default `PHONE`) and `haptics` (default
+on) to `settings`. Migration 2 → 3 adds `focus_custom_minutes` (default 90) and `break_custom_minutes`
+(default 20) to `settings`. Migration 1 → 2 adds `focus_sessions`, rebuilds `settings` without
 `breaks_enabled`, and rebuilds `timer_state` with `round_ms` in place of the round number. A timer running
 during the upgrade is dropped; SQLite before Android 12 cannot drop a column, and a lost countdown costs one
 tap.
@@ -108,12 +104,13 @@ Rules that follow from the model:
 
 ## 5. Reminder engine
 
-This is the product. Everything that must fire at a time — task reminders, snoozes and focus-timer ends —
-goes through one class, `ReminderScheduler`. There is no second mechanism.
+This is the product. Everything that must fire at a time — task reminders and snoozes — goes through one
+class, `ReminderScheduler`. There is no second mechanism. (Until 2026-11-30 the focus timer's round ends
+went through it too; section 10d.)
 
 **How it works**
 
-1. Compute the earliest pending instant across tasks and the timer.
+1. Compute the earliest pending instant across tasks.
 2. Arm exactly one alarm for it with `AlarmManager.setAlarmClock()`. Android treats these as the most
    important alarms: it does not shift them and leaves low-power mode for them **(verified)**. The older
    alternative, `setExactAndAllowWhileIdle()`, may be delayed while the phone is idle and is rate-limited,
@@ -129,7 +126,7 @@ For reference, the best-known open-source Android to-do app schedules with `setE
 and has no before-unlock handling **(verified in its source, 2026-11-18)**, and its users report late
 reminders even with battery optimisation off. That is the failure this design avoids.
 
-**When the scheduler re-runs**: every task or timer write (through the repository, never from UI code),
+**When the scheduler re-runs**: every task write (through the repository, never from UI code),
 app process start, `BOOT_COMPLETED`, `LOCKED_BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`, time change, time-zone
 change, and the exact-alarm permission broadcast on Android 12. Alarms do not survive a reboot or an app
 update, so these are required **(verify the app-update case on the phone)**.
@@ -141,6 +138,8 @@ update, so these are required **(verify the app-update case on the phone)**.
 - `SCHEDULE_EXACT_ALARM` with `maxSdkVersion="32"` for Android 12; nothing is needed below 12.
 - `POST_NOTIFICATIONS` (asked at runtime on Android 13 and up), `RECEIVE_BOOT_COMPLETED`, `VIBRATE`,
   `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
+- `WAKE_LOCK` and `TURN_SCREEN_ON`: a run that posts reminders lights a dark screen for a moment
+  (section 10d).
 - Never `INTERNET`.
 
 **Restart before unlock.** After a reboot the normal database is unreadable until the first unlock, and
@@ -161,12 +160,14 @@ restart themselves overnight would otherwise miss every morning reminder. So:
 
 - One notification per task. Never call `setGroup` and never post a summary.
 - Tapping opens the task. Actions: Done, 10 min, 1 hour (the two snooze lengths are a planner default).
-- Channels: `reminders` (high importance), `reminders_dnd` (used when the Do Not Disturb override is on),
-  `timer_end` (silent; the app plays the end signal itself, section 6) and `timer_running` (low, silent).
-  Earlier per-signal timer channels are deleted on start.
-- Do Not Disturb override **(verify)**: first try a channel whose audio usage is "alarm" with the alarm
-  notification category, which community reports say passes Do Not Disturb when alarms are allowed. If that
-  fails on the phone, fall back to asking for notification-policy access and `setBypassDnd(true)`.
+- One channel, `reminders` (high importance, the phone's default notification sound, category reminder).
+  `NotificationChannels.ensure` runs at app start and deletes the retired channels: `reminders_dnd` (the
+  Do Not Disturb override), `timer_end`, `timer_running` and the earlier per-signal timer channels, all
+  removed on 2026-11-30 (section 10d).
+- A run that posts at least one reminder, the scheduler's or the before-unlock fallback's, lights a dark
+  screen for about 3 s (`ScreenWaker`: a wake lock with `ACQUIRE_CAUSES_WAKEUP`), once however many it
+  posted, so a morning of overdue reminders wakes the phone once. A screen already on is left alone.
+  Reminders get no full-screen view: the notification on the lock screen is the view.
 
 **Side effect to know about.** `setAlarmClock()` puts the alarm icon in the status bar and shows the time
 as the phone's "next alarm". On the A54 (One UI 9, Android 17) no icon showed in the status bar
@@ -177,63 +178,12 @@ plus the battery exemption, with the weaker guarantee written down.
 some makers' background blocking until the app is allowed to autostart. In both cases nothing fires until
 the app is opened again; catch-up then posts what was missed.
 
-## 6. Focus timer
+## 6. Focus timer (removed 2026-11-30)
 
-1. No foreground service. The end of each round is an entry in `ReminderScheduler`, so it fires even if the
-   app is killed.
-2. The timer always belongs to one task (decided 2026-11-19; the separate Focus tab is gone). Swiping a
-   task right opens that task's timer as a pushed screen with back; leaving it never stops the timer. The
-   task sheet's Focus row ("Focused 1 h 20 min · 4 sessions") has a play button that opens it too. One
-   timer runs at a time: starting another task's timer ends the running one, and the Ready screen says so.
-3. Phases (`FocusTimer`, `FocusRounds` in `:core`): idle, focus, break due, break. Only focus and break:
-   no long break, no round numbers, no switch to turn breaks off. Nothing starts by itself, so an
-   unattended phone stops after one round.
-4. The timer screen has three moods. Ready to focus: the task's title with its round check box, the dial,
-   presets 15, 25 and 50 minutes plus a fourth chip with the last length stepped to that is not a preset
-   (`FocusPresets`; 90 until then), with − and + either side of the dial, a Sound / Vibrate / Both switch,
-   the task's focus so far under its title, and one Start focus button. The dial reads like a kitchen
-   timer (`FocusDial`): a solid arc of the time left on an hour's face (or the round's length, if longer),
-   so starting a round does not move it, with the end time ("until 3:42 PM") under the countdown.
-   Focusing or on a break: Pause or Resume, and Stop (End break on a break). Break time, after focus
-   ends: "25 min of focus done", break presets 5, 10 and 15 minutes plus the same kind of fourth chip
-   (20 until then), with − and + by the green dial, Skip break and Start break. The end or skip of a
-   break goes back to Ready. The last lengths, both fourth chips and the signal are remembered in settings.
-   A steaming mug at the end of the task's row switches Caffeinated (keep screen on), the same setting as in Settings: while it
-   is on and a round or break counts down, `MainActivity` keeps the window awake (`keepsScreenOn`,
-   `View.keepScreenOn`), on any screen, only while the app is in front.
-5. Focus time is kept in `focus_sessions` (section 4). A round that ends on its own records its full
-   length. Stopping early, completing or deleting the task, or starting another task's timer records the
-   time spent, if it is 1 minute or more. Completing the task from the timer ticks it off (with undo) and
-   closes the screen; completing or deleting it anywhere stops its timer quietly.
-6. A now-focusing bar (`NowFocusingBar`) sits above the tab bar, and at the bottom of other screens, while
-   a round runs or a break waits: the task's title and the countdown, the accent for focus, green for a
-   break, "Break time" while the break waits. Tapping it opens the timer.
-7. While a round runs, an ongoing notification on `timer_running` names the task and shows "Focus · ends
-   at 11:42" (or Break) with a system-drawn countdown (`setUsesChronometer`, `setChronometerCountDown`,
-   `setWhen(endsAt)`), and Pause and Stop (End break on a break). Nothing has to stay alive to keep it
-   counting.
-8. End alerts on `timer_end` name the task. A focus end offers Start break and Skip break; a break end
-   offers Start focus. They have no Stop. An alert whose next step no longer applies (after a skip, say)
-   is removed.
-9. The end signal is played by the app (`EndSignal`), because a channel can't repeat a sound a set number
-   of times; the `timer_end` channel itself is silent. Sound and Both play the phone's default
-   notification sound three times at a focus end and twice at a break end; Both adds a 400 ms buzz to each
-   sound. Vibrate-only plays full-strength 900 ms buzzes with 450 ms gaps in two groups split by a 1.2 s
-   pause (`EndBuzz`): 3 + 3 at a focus end (about 8.4 s) and 2 + 2 at a break end (about 5.7 s). Longer
-   than a notification, not an alarm.
-10. Ringer mode decides what plays: in vibrate mode the long buzz plays whatever is picked; in silent mode
-    it stays quiet. The Do Not Disturb override plays it on the alarm stream regardless. Verify all three
-    signal choices in each ringer mode, and under Do Not Disturb with the override on. Task reminders stay
-    ordinary single-alert notifications.
-11. Focus stats (Settings → Focus → Focus stats): the all-time total, tiles for Today, This week (from
-    Monday) and Sessions, a 7-day bar chart, the top 5 tasks (sessions of deleted tasks grouped as
-    "Deleted tasks"), and one comparison card ("That's as long as 72 journeys of sunlight to Earth").
-    Plain statistics; points and streaks stay a non-goal.
-12. The comparison is picked from bundled facts (`FunFacts`) whose count for the total lands in 1 to 999,
-    and the pick rotates daily. Offline. The facts and their sources: a laser to the Moon and back, 2.5 s
-    (NASA lunar laser ranging); sunlight to Earth, 8 min 20 s (Smithsonian); one ISS orbit, about 92 min
-    (NASA JSC); an adult mayfly's life, about 1 day (New World Encyclopedia); Apollo 11 from launch to
-    landing, 102 h 45 min (NASA KSC); one orbit of the Moon, 27.3 days (NASA StarChild).
+From before 0.1.0 to 0.3.0 the app had a focus timer: focus and break rounds tied to one task, their ends
+scheduled through `ReminderScheduler`, a Focus tab, a now-focusing bar, focus stats, and an end signal by
+sound, vibration or both. It was removed on 2026-11-30 (section 10d); a focus or pomodoro timer is now a
+non-goal. The design as built is in the git history.
 
 ## 7. Quick-add parser (`:core`)
 
@@ -289,27 +239,28 @@ Decided while building M1 (planner defaults, changeable on request):
 ## 8. Screens
 
 1. Today: Overdue, then today's timed tasks by time, then the rest in manual order. Tasks from every list.
-2. Upcoming: a week strip at the top, tasks grouped by day. Tasks from every list. Calendar (Day, 3 days,
-   Week, Month) is its own tab next to it; the four tabs are Today, Upcoming, Calendar and Lists.
+2. Upcoming: a week strip at the top, tasks grouped by day. Tasks from every list. Its view pill switches
+   to the calendar (Day, 3 days, Week, Month; section 10b). The four tabs are Inbox, Today, Upcoming and
+   Lists (section 10d).
 3. Lists: the Inbox first, then the user's lists; create, rename, reorder, delete. A row outside its own list
    shows the list name. Adding from inside a list files the task there. Deleting a list asks first and
    deletes its tasks, with undo (planner default).
 4. Add: a bottom sheet with the one-line field, live highlighting, and chips for what was recognised.
-5. Task sheet: title, notes, date (its row reschedules), time, priority, sub-task checkboxes, and a Focus
-   row with the task's focused time and sessions and a play button that opens its timer. (The "Next
-   reminder" note was removed on 2026-11-19.)
-6. Focus timer: a pushed screen per task (section 6), with the now-focusing bar on the other screens.
+5. Task sheet: title, notes, date (its row reschedules), time, priority, sub-task checkboxes, and one
+   Delete button at the bottom. (The "Next reminder" note was removed on 2026-11-19, the Focus row on
+   2026-11-30.)
+6. Focus timer: removed on 2026-11-30 (section 10d).
 7. Search.
-8. Settings, including Reminder health, Export / Import, a direct "Battery optimisation" row that
-   opens the phone's battery setting for this app (the same action as the fix button on the health screen),
-   and a Focus group with Focus stats, the end signal choice and Caffeinated. The Do Not Disturb override stays under
-   Reminders.
+8. Settings, including Reminder health, Export / Import, and a direct "Battery optimisation" row that
+   opens the phone's battery setting for this app (the same action as the fix button on the health screen).
+   Groups: Reminders, Reliability, Appearance, General and Your data.
 
-Behaviour: swipe right opens the task's focus timer, swipe left deletes; undo snackbar after complete,
+Behaviour: swipe right reschedules (the date sheet, with undo), swipe left deletes, and screen readers get
+both as Reschedule and Delete actions; undo snackbar after complete,
 delete and bulk actions (soft delete, purged later); long-press for multi-select with bulk reschedule,
 complete and delete; drag to reorder inside a section; new tasks go to the bottom.
-Rescheduling lives in the task sheet's date row, the multi-select Reschedule button and Today's overdue
-header.
+Rescheduling lives in a swipe right, the task sheet's date row, the multi-select Reschedule button and
+Today's overdue header.
 
 Design: tokens in one file; one accent (ink blue, violet, teal or graphite) on plain neutrals, chrome only, red kept for overdue and deleting, signal colours for priority; a black background option for the dark theme; light and dark; no wallpaper-based dynamic
 colour; system font; edge-to-edge; start/end layout only (right-to-left safe); works at 200% font size;
@@ -376,17 +327,12 @@ Logic milestones can be committed when `verify.sh` is green. Anything the owner 
   and has a Today button. Date and time words anywhere in the line make one moment and toggle together.
   2026-11-19: four tabs, Today, Upcoming, Calendar and Lists, with Calendar its own tab again. Swipe right
   opens the focus timer; rescheduling moved to the sheet's date row, multi-select and the overdue header.
-  The sheet's "Next reminder" note is gone.
+  The sheet's "Next reminder" note is gone. 2026-11-30: swipe right reschedules (section 10d).
 - [ ] **M5 Reminder health** and the first-run permission flow. (2026-11-18: the health screen with checks, maker
   steps, a test reminder and the history is built; the first-run flow is still to do.)
-- [ ] **M6 Focus timer.** Section 6. (2026-11-18: built through the scheduler; on an emulator, with the app
-  killed, a 1-minute round alerted on time. 2026-11-19: rebuilt around one task per timer, with the
-  three-mood timer screen, the now-focusing bar, focus sessions in schema version 2 and Focus stats.)
-  Done when, on the A54: a round started from a swipe ends on time with the app killed; the focus-end
-  alert offers Start break and Skip break and the break-end alert Start focus, with nothing starting by
-  itself; Stop and completing the task keep the time spent; the bar and the stats show it; and the end
-  signal behaves as section 6 says in each signal choice and ringer mode, and under Do Not Disturb with
-  the override on.
+- ~~**M6 Focus timer.**~~ Removed on 2026-11-30 with the timer (section 10d), before its A54 sign-off.
+  (2026-11-18: built through the scheduler; 2026-11-19: rebuilt around one task per timer, with focus
+  sessions in schema version 2 and Focus stats.)
 - [ ] **M7 Lists.** The lists screen and `#list` in quick add. Until then every task lives in "Daily".
   (2026-11-18: create, rename and open lists are built; deleting a list is not.)
 - [ ] **M8 Export, import, settings.** (2026-11-18: the backup format, hostile-file checks, export,
@@ -395,8 +341,8 @@ Logic milestones can be committed when `verify.sh` is green. Anything the owner 
   cap, strict schema and version check, length and count caps, and one transaction that replaces
   everything after a confirmation. Re-run the scheduler after import. `allowBackup="false"` and data
   extraction rules that exclude everything. 2026-11-19: backup format version 2 adds focus sessions and
-  drops the "breaks" setting; version 1 files are upgraded on import (`BackupUpgrade`). See
-  `docs/backup-format.md`.
+  drops the "breaks" setting; version 1 files are upgraded on import (`BackupUpgrade`). 2026-11-30:
+  version 4 drops the focus data (section 10d). See `docs/backup-format.md`.
 - [ ] **M9 Release preparation.** Code shrinking, signing with a keystore kept outside the repo, dependency
   verification metadata, icon, screenshots with made-up tasks, final README. Publishing anything needs the
   owner's explicit yes.
@@ -412,7 +358,8 @@ Logic milestones can be committed when `verify.sh` is green. Anything the owner 
 7. Clock change and time-zone change.
 8. App updated (`adb install -r`) with a reminder pending.
 9. Five reminders in the same minute give five notifications.
-10. Do Not Disturb on: silent with the override off, alerts with it on.
+10. Do Not Disturb on: reminders follow the phone's Do Not Disturb rules (the override was removed on
+    2026-11-30, section 10d).
 11. App placed in Samsung's sleeping and deep-sleeping lists: record what happens, and the health screen
     must flag it.
 12. Force-stop: nothing fires (documented limit); opening the app posts what was missed.
@@ -433,7 +380,7 @@ Logic milestones can be committed when `verify.sh` is green. Anything the owner 
 | 7 | Time zone failed first: the clock kept the start zone. Fixed in `DeviceClock`; then 16:25:00.0 and 16:26:00.1 India time. Manual clock change not run. |
 | 8 | Pass: 15:48:00.5 after `adb install -r`. |
 | 9 | Pass: five notifications, all posted at 16:17:00.2. |
-| 10 | Waits for the settings screen (the override has no switch yet). |
+| 10 | Not run while the override existed; it was removed on 2026-11-30. |
 | 11 | Pass with the app set to Restricted (Samsung's deep sleeping): 16:11:00.5. The health-screen flag comes with M7. |
 | 12 | Pass: nothing fired; opening the app posted it at 16:05:26 (catch-up). |
 | 13 | Waiting for 09:00 on 2026-11-19. |
@@ -441,9 +388,6 @@ Logic milestones can be committed when `verify.sh` is green. Anything the owner 
 
 Found while testing: `notifiedFor` is an instant, so switching the zone back can remind a task again for
 the same wall-clock time. It errs towards an extra reminder, never a missed one; revisit with M4.
-
-The focus timer adds its own check in M6: the end signal sounds three times at a focus end and twice at a
-break end (or buzzes 3 + 3 and 2 + 2 when vibrate-only), then stops, in each of the three signal modes.
 
 ## 10a. Design refresh (2026-11-21)
 
@@ -471,6 +415,8 @@ owner:
 15. The new launcher icon is the through-ring on solid #2563EB, with a matching status-bar icon.
 
 ## 10b. Inbox, Focus tab, repeats and no hidden tasks (2026-11-26)
+
+The Focus tab and the focus parts below were removed on 2026-11-30 (section 10d).
 
 A task added with its day tapped away landed undated in "Daily" and showed nowhere but that list. The
 owner asked for that class of caveat to go, and for a Focus tab, Upcoming and Calendar in one tab and
@@ -513,6 +459,9 @@ repeating tasks. Decisions, delegated by the owner:
 
 ## 10c. Planned lengths (2026-11-26)
 
+Since the timer's removal on 2026-11-30 (section 10d), a planned length is typed, picked, shown on the
+row and drawn on the calendar; decisions 1 and 3 went with the timer.
+
 The owner asked for a length per task, typed or picked, shown in focus, with reaching it while
 focusing completing the task "with some animation". Decisions, delegated by the owner:
 
@@ -527,15 +476,53 @@ focusing completing the task "with some animation". Decisions, delegated by the 
 4. The column joins the unreleased v7 migration and the field joins backup format 3, so neither bumps.
 5. The calendar draws a timed task as tall as its length, up to the next task's start.
 
+## 10d. Focus timer removed (2026-11-30)
+
+The app's promise is that a reminder always fires, and the focus timer had grown into a second product
+beside it: its own sounds and volume rules, a Do Not Disturb override, and, with Android 17 limiting audio
+from apps in the background, a foreground service and a full-screen view to come. That is more surface
+than daily use justified, so Daily Todos goes back to tasks and reminders. Every release so far had the
+timer, so 0.4.0 removes it from the current code rather than reverting to an older one. Decisions:
+
+1. Gone: the Focus tab (four tabs now: Inbox, Today, Upcoming, Lists, opening on Today), the timer screen
+   and dial, the now-focusing bar, focus stats, the timer's notifications, the task sheet's focused time
+   and Focus button (its bottom is one Delete button), Settings' Focus group (end signal, sounds and their
+   previews, Caffeinated), the timer's haptics, `core/focus`, `PlanProgress`, and the timer-end path in
+   `ReminderScheduler`, `ScheduleMirror` and the receivers. The scheduler is tasks only, still one
+   `setAlarmClock()` alarm. `scripts/make-sounds.py` and the bundled sounds, which never shipped, went too.
+2. Swipe right reschedules (the date sheet, with undo), as it did before 2026-11-19
+   (`SwipeAction.RESCHEDULE`); screen readers get Reschedule and Delete actions.
+3. Upcoming's Month view keeps what was done on the picked day, with the time each was ticked, and no
+   focus time (`DoneDay` moved to `core/model` and reads only completions). Ticking a repeating task keeps
+   a done copy and moves the task on, with no focus time to carry. Planned lengths stay (section 10c).
+4. The Do Not Disturb override is gone: the setting and its Reminder health row. Reminders post only on
+   `reminders`, as `CATEGORY_REMINDER`, with the phone's own notification sound.
+5. A run that posts reminders, the scheduler's or the before-unlock fallback's, lights a dark screen for
+   about 3 s once (`ScreenWaker` / `AndroidScreenWaker`), so a morning of overdue reminders wakes the
+   phone once. Reminders get no full-screen view.
+6. `NotificationChannels.ensure` runs at app start and deletes the retired channels `reminders_dnd`,
+   `timer_end`, `timer_running` and the earlier per-signal timer channels, so an upgraded phone keeps no
+   stale timer notification settings.
+7. Permissions: `WAKE_LOCK` and `TURN_SCREEN_ON` are new, for decision 5. `VIBRATE` stays for the
+   reminder channel's vibration. `USE_FULL_SCREEN_INTENT` and the foreground-service permissions, tried
+   for the timer and never shipped, are not declared. `PermissionTripwireTest` pins the set.
+8. Database version 8 (`Migrations.V7_TO_V8`, section 4) drops the focus and Do Not Disturb settings and
+   the `timer_state` and `focus_sessions` tables. Focus history does not survive the upgrade; a backup
+   exported from 0.3.0 keeps it as a file.
+9. Backup format 4 (`BackupUpgrade.v3ToV4`): no `focusSessions`, no focus or timer settings, no
+   `dndOverride`. Version 1 to 3 files still import with those parts skipped; the strict reader refuses a
+   version 4 file that carries them (`docs/backup-format.md`).
+10. Cold start: the first frame waits (`OnPreDrawListener`) for the stored settings and Today's first
+    data, 1 s at most, so the default theme, accent or an empty Today never flashes. Opening from a
+    notification waits the same way.
+11. A focus or pomodoro timer joins the non-goals.
+
 ## 11. Open decisions for the owner
 
 1. **Alarm icon.** Settled 2026-11-18: no icon shows on the A54, so it stays as built.
 2. **Planner defaults**, changeable on request: snooze length (10 min; the 1-hour snooze was dropped in the
    2026-11-21 design refresh); named times of day
-   (section 7); the timer waiting for a tap after each focus and each break (section 6); overdue
-   reminders repeating every day at 09:00 until the task is done (section 4); the timer's end signal
-   sounding three times at a focus end and twice at a break end (section 6); the timer presets (15, 25,
-   50 and 5, 10, 15 minutes) and the 1-minute minimum for a kept session (section 6).
+   (section 7); overdue reminders repeating every day at 09:00 until the task is done (section 4).
 
 ## 12. Sources
 

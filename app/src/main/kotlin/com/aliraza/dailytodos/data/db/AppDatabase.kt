@@ -15,10 +15,8 @@ import com.aliraza.dailytodos.core.model.TaskList
         SubtaskEntity::class,
         ReminderLogEntity::class,
         SettingsEntity::class,
-        TimerStateEntity::class,
-        FocusSessionEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -32,10 +30,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun settings(): SettingsDao
 
     abstract fun reminderLog(): ReminderLogDao
-
-    abstract fun timer(): TimerDao
-
-    abstract fun focusSessions(): FocusSessionDao
 
     companion object {
         const val FILE_NAME = "daily-todos.db"

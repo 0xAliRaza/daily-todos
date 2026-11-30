@@ -20,13 +20,11 @@ class AddButtonRoomTest {
         assertFalse(clearsAddButton(Route.TODAY, addBarOpen = true))
     }
 
-    /** 88 dp over the tab bar, and 68 dp more while the now-focusing bar sits between them. */
+    /** 88 dp over the tab bar. */
     @Test
     fun theLastRowClearsTheButtonAndTheBarsUnderIt() {
         val tabs = 80.dp
-        val focusBar = 68.dp
         assertEquals(168.dp, pageBottom(tabs, clearsButton = true))
-        assertEquals(236.dp, pageBottom(tabs + focusBar, clearsButton = true))
         assertEquals(tabs, pageBottom(tabs, clearsButton = false))
     }
 }

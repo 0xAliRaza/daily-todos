@@ -40,7 +40,6 @@ class ScheduleMirror(file: File) {
      * @property upcoming the next reminders, earliest first.
      * @property firedBeforeUnlock reminders posted from this file while locked, to be recorded in the
      *   database after unlock.
-     * @property dndOverride whether reminders use the channel that passes Do Not Disturb.
      * @property clockFormat how the reminder body writes times.
      */
     @Serializable
@@ -48,7 +47,6 @@ class ScheduleMirror(file: File) {
         val version: Int = VERSION,
         val upcoming: List<Entry> = emptyList(),
         val firedBeforeUnlock: List<Fired> = emptyList(),
-        val dndOverride: Boolean = false,
         val clockFormat: ClockFormat = ClockFormat.H12,
     )
 

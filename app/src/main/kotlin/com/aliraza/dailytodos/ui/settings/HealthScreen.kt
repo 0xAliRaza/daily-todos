@@ -53,9 +53,9 @@ import com.aliraza.dailytodos.ui.components.AppButtons
 import com.aliraza.dailytodos.ui.components.AppIcons
 import com.aliraza.dailytodos.ui.components.PrimaryButton
 import com.aliraza.dailytodos.ui.components.dayLabel
+import com.aliraza.dailytodos.ui.components.durationLabel
 import com.aliraza.dailytodos.ui.components.rowDivider
 import com.aliraza.dailytodos.ui.components.timeLabel
-import com.aliraza.dailytodos.ui.focus.focusDuration
 import com.aliraza.dailytodos.ui.theme.barTitle
 import com.aliraza.dailytodos.ui.theme.body
 import com.aliraza.dailytodos.ui.theme.meta
@@ -135,7 +135,6 @@ internal fun problemOf(check: Check): Int = textOf(check.kind).problem
  */
 @Composable
 fun HealthScreen(viewModel: SettingsViewModel, padding: PaddingValues) {
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     Messages(viewModel)
     val checks = rememberHealthChecks()
@@ -145,7 +144,6 @@ fun HealthScreen(viewModel: SettingsViewModel, padding: PaddingValues) {
         failing.firstOrNull()?.let { FixFirst(it, failing.size) } ?: AllSet()
         Group(R.string.health_checks) {
             checks.forEach { CheckRow(it) }
-            DndRow(settings.dndOverride)
         }
         TestRow { viewModel.sendTestReminder() }
         Group(R.string.health_maker_steps) { MakerSteps(appName) }
@@ -229,22 +227,6 @@ private fun CheckRow(check: Check) {
         valueBold = !check.ok,
         ticked = check.ok,
         onClick = check.fix.takeIf { !check.ok },
-    )
-}
-
-/** Whether reminders break through Do Not Disturb: a setting, not a check, so it never counts as a fix. */
-@Composable
-private fun DndRow(dndOverride: Boolean) {
-    val ink2 = MaterialTheme.tokens.ink2
-    InfoRow(
-        AppIcons.Moon,
-        ink2,
-        stringResource(R.string.health_dnd),
-        stringResource(if (dndOverride) R.string.health_dnd_through else R.string.health_dnd_quiet),
-        valueColor = ink2,
-        valueBold = false,
-        ticked = dndOverride,
-        onClick = null,
     )
 }
 
@@ -368,7 +350,7 @@ private fun historyTitle(title: HistoryTitle): String = when (title) {
 @Composable
 private fun latenessLabel(late: Lateness): String = when (late) {
     Lateness.OnTime -> stringResource(R.string.health_on_time)
-    is Lateness.Late -> stringResource(R.string.health_late, focusDuration(late.by))
+    is Lateness.Late -> stringResource(R.string.health_late, durationLabel(late.by))
 }
 
 private fun checks(context: Context): List<Check> {

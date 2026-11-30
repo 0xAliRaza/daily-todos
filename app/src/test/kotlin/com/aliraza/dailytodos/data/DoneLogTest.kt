@@ -3,10 +3,8 @@ package com.aliraza.dailytodos.data
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.aliraza.dailytodos.MutableClock
-import com.aliraza.dailytodos.core.focus.FocusSession
 import com.aliraza.dailytodos.core.model.NewTask
 import com.aliraza.dailytodos.data.db.AppDatabase
-import com.aliraza.dailytodos.data.db.toEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -14,7 +12,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -51,21 +48,18 @@ class DoneLogTest {
     }
 
     @Test
-    fun eachDayHoldsItsDatedDoneTasksWithTheirFocusThatDay() = runTest {
+    fun eachDayHoldsItsDatedDoneTasksInTheOrderTicked() = runTest {
         val report = doneAt(NewTask("Write report", dueDate = today), at(today, 15))
         val call = doneAt(NewTask("Call the plumber", dueDate = today), at(today, 10))
         val milk = lists.create("Groceries").id
         doneAt(NewTask("Milk", listId = milk), at(today, 11))
         val earlier = doneAt(NewTask("Book tickets", dueDate = today), at(today.minusDays(1), 18))
-        val focus = Duration.ofMinutes(25)
-        db.focusSessions().insert(FocusSession(report, at(today, 13).minus(focus), at(today, 13), focus).toEntity())
 
         val done = tasks.done.observeBetween(today.minusDays(1), today).first()
 
         assertEquals(setOf(today, today.minusDays(1)), done.keys)
         // In the order ticked; the undated shopping item stays off the calendar.
         assertEquals(listOf(call, report), done.getValue(today).tasks.map { it.task.id })
-        assertEquals(focus, done.getValue(today).focused)
         assertEquals(listOf(earlier), done.getValue(today.minusDays(1)).tasks.map { it.task.id })
         assertEquals(
             emptyMap<LocalDate, Any>(),

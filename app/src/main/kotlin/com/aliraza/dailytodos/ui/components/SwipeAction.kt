@@ -38,8 +38,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** What letting go of a swiped row asks for: right opens its focus timer, left deletes. */
-enum class SwipeAction { FOCUS, DELETE }
+/** What letting go of a swiped row asks for: right reschedules it, left deletes it. */
+enum class SwipeAction { RESCHEDULE, DELETE }
 
 /** Past this share of the row's width, letting go acts; short of it, the row springs back. */
 internal const val SWIPE_THRESHOLD = 0.3f
@@ -47,7 +47,7 @@ internal const val SWIPE_THRESHOLD = 0.3f
 /** The action a swipe of [offset] pixels on a row [width] wide has reached, if any. */
 internal fun swipeAction(offset: Float, width: Float): SwipeAction? = when {
     width <= 0f -> null
-    offset >= width * SWIPE_THRESHOLD -> SwipeAction.FOCUS
+    offset >= width * SWIPE_THRESHOLD -> SwipeAction.RESCHEDULE
     offset <= -width * SWIPE_THRESHOLD -> SwipeAction.DELETE
     else -> null
 }
@@ -59,7 +59,7 @@ internal fun swipeAction(offset: Float, width: Float): SwipeAction? = when {
 internal fun releaseAction(offset: Float, width: Float, velocity: Float, fling: Float): SwipeAction? =
     swipeAction(offset, width) ?: when {
         width <= 0f -> null
-        velocity >= fling && offset > 0f -> SwipeAction.FOCUS
+        velocity >= fling && offset > 0f -> SwipeAction.RESCHEDULE
         velocity <= -fling && offset < 0f -> SwipeAction.DELETE
         else -> null
     }
@@ -71,14 +71,14 @@ private val FLING_SPEED = 800.dp
 private const val ARMED_SCALE = 1.2f
 
 /**
- * A row that swipes: right to focus on it, left to delete. A tick of feedback marks the point where
- * letting go acts. Screen readers get both as actions on the row. [canFocus] is off for done tasks.
+ * A row that swipes: right to reschedule it, left to delete. A tick of feedback marks the point where
+ * letting go acts. Screen readers get both as actions on the row. [canReschedule] is off for done tasks.
  */
 @Composable
 fun SwipeRow(
     enabled: Boolean,
-    canFocus: Boolean,
-    onFocus: () -> Unit,
+    canReschedule: Boolean,
+    onReschedule: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
@@ -94,7 +94,7 @@ fun SwipeRow(
     val fling = with(LocalDensity.current) { FLING_SPEED.toPx() }
     val drag = rememberDraggableState { delta ->
         val limit = width.toFloat()
-        offset = (offset + delta).coerceIn(-limit, if (canFocus) limit else 0f)
+        offset = (offset + delta).coerceIn(-limit, if (canReschedule) limit else 0f)
         val reached = swipeAction(offset, limit)
         if (reached != armed && reached != null) tick()
         armed = reached
@@ -110,9 +110,9 @@ fun SwipeRow(
                     onDelete()
                 }
 
-                // The row springs back; nothing about the task changes.
-                SwipeAction.FOCUS -> {
-                    onFocus()
+                // The row springs back while the date view opens over it.
+                SwipeAction.RESCHEDULE -> {
+                    onReschedule()
                     slideTo(0f)
                 }
 
@@ -120,12 +120,12 @@ fun SwipeRow(
             }
         }
     }
-    val focus = stringResource(R.string.action_focus)
+    val reschedule = stringResource(R.string.action_reschedule)
     val delete = stringResource(R.string.action_delete)
     Box(
         modifier.fillMaxWidth().onSizeChanged { width = it.width }.clipToBounds().semantics {
             customActions = listOfNotNull(
-                CustomAccessibilityAction(focus) { onFocus().let { true } }.takeIf { canFocus },
+                CustomAccessibilityAction(reschedule) { onReschedule().let { true } }.takeIf { canReschedule },
                 CustomAccessibilityAction(delete) { onDelete().let { true } },
             )
         },
@@ -145,7 +145,7 @@ fun SwipeRow(
     }
 }
 
-/** The accent with a timer behind a right swipe, red with a bin behind a left one. */
+/** The accent with a calendar behind a right swipe, red with a bin behind a left one. */
 @Composable
 private fun SwipeBackground(offset: Float, armed: SwipeAction?, modifier: Modifier) {
     if (offset == 0f) return
@@ -156,7 +156,7 @@ private fun SwipeBackground(offset: Float, armed: SwipeAction?, modifier: Modifi
         contentAlignment = if (right) Alignment.CenterStart else Alignment.CenterEnd,
     ) {
         Icon(
-            if (right) AppIcons.Timer else AppIcons.Delete,
+            if (right) AppIcons.Reschedule else AppIcons.Delete,
             null,
             tint = if (right) tokens.onAccent else tokens.onDanger,
             modifier = Modifier.size(22.dp).scale(if (armed != null) ARMED_SCALE else 1f),

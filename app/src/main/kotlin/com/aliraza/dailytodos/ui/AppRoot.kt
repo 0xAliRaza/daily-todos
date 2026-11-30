@@ -79,7 +79,6 @@ import com.aliraza.dailytodos.MainActivity
 import com.aliraza.dailytodos.R
 import com.aliraza.dailytodos.core.model.TaskList
 import com.aliraza.dailytodos.core.model.isNameTaken
-import com.aliraza.dailytodos.data.TaskFocusTotal
 import com.aliraza.dailytodos.ui.calendar.CalendarState
 import com.aliraza.dailytodos.ui.calendar.UpcomingTab
 import com.aliraza.dailytodos.ui.calendar.UpcomingTabState
@@ -102,12 +101,6 @@ import com.aliraza.dailytodos.ui.components.longDateLabel
 import com.aliraza.dailytodos.ui.components.rememberHeaderCollapse
 import com.aliraza.dailytodos.ui.components.replaceWith
 import com.aliraza.dailytodos.ui.components.withPicks
-import com.aliraza.dailytodos.ui.focus.FocusScreen
-import com.aliraza.dailytodos.ui.focus.FocusStatsScreen
-import com.aliraza.dailytodos.ui.focus.FocusTab
-import com.aliraza.dailytodos.ui.focus.FocusViewModel
-import com.aliraza.dailytodos.ui.focus.NowFocusingBar
-import com.aliraza.dailytodos.ui.focus.barActions
 import com.aliraza.dailytodos.ui.settings.HealthScreen
 import com.aliraza.dailytodos.ui.settings.SettingsScreen
 import com.aliraza.dailytodos.ui.settings.SettingsViewModel
@@ -133,7 +126,6 @@ import android.graphics.Color as AndroidColor
 fun AppRoot(
     tasks: TasksViewModel,
     settings: SettingsViewModel,
-    focus: FocusViewModel,
     opened: MainActivity.Opened?,
     onOpenedHandled: () -> Unit,
 ) {
@@ -155,12 +147,7 @@ fun AppRoot(
     }
     LaunchedEffect(route) { selection.clear() }
     SystemBarsFollowTheme()
-    OpenedEffect(
-        opened,
-        onTask = { sheetTask = it },
-        onFocus = nav::openFocus,
-        onHandled = onOpenedHandled,
-    )
+    OpenedEffect(opened, onTask = { sheetTask = it }, onHandled = onOpenedHandled)
     // Clearing a selection wins over going back; a back swipe otherwise lets the page below peek in.
     BackHandler(enabled = selection.active) { selection.clear() }
     val tabSeek = rememberTabSeek()
@@ -168,7 +155,6 @@ fun AppRoot(
 
     val snackbar = remember { SnackbarHostState() }
     UndoSnackbars(tasks, snackbar, today)
-    FocusNotices(focus, snackbar)
     val inbox = rememberInbox(tasks)
     AddedNotices(tasks, snackbar, route, today, inbox?.id) { where ->
         showPlacement(where, today, nav, upcoming, inbox?.id)
@@ -177,7 +163,6 @@ fun AppRoot(
         tasks,
         selection,
         onReschedule = { if (it.isNotEmpty()) rescheduling = ArrayList(it) },
-        onFocus = nav::openFocus,
     ) { sheetTask = it }
     val quickAdd = remember { QuickAddState() }
     QuickAddBack(quickAdd)
@@ -223,14 +208,13 @@ fun AppRoot(
                 picking = quickAdd.picking,
                 inboxName = inbox?.name,
                 onTab = nav::tab,
-                nowFocusing = nowFocusing(focus, route, nav::openFocus),
                 selecting = selectionActions.takeIf { selection.active },
             ) {
                 AddBar(tasks, quickAdd, route)
             }
         },
     ) { padding ->
-        val screens = Screens(tasks, settings, focus, ctx, upcoming, nav)
+        val screens = Screens(tasks, settings, ctx, upcoming, nav)
         val onTab = nav::tab.takeIf { !selection.active && !quickAdd.open }
         CompositionLocalProvider(LocalAddButtonLift provides addLift) {
             Pages(pages, screens, topBar, padding, PageInput(route, quickAdd.focused, quickAdd.open, tabSeek, onTab))
@@ -247,47 +231,9 @@ fun AppRoot(
         ) { moving = null }
     }
     sheetTask?.let { id ->
-        TaskSheetHost(tasks, focus, id, onFocus = { nav.openFocus(id) }) { sheetTask = null }
+        TaskSheet(tasks, id) { sheetTask = null }
     }
 }
-
-/** A task's sheet, with the focus spent on it. Starting focus from it closes the sheet. */
-@Composable
-private fun TaskSheetHost(
-    tasks: TasksViewModel,
-    focus: FocusViewModel,
-    id: String,
-    onFocus: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val focused by remember(id) { focus.focused(id) }.collectAsStateWithLifecycle(TaskFocusTotal.None)
-    TaskSheet(
-        viewModel = tasks,
-        taskId = id,
-        focused = focused,
-        onFocus = {
-            onDismiss()
-            onFocus()
-        },
-        onDismiss = onDismiss,
-    )
-}
-
-/**
- * The now-focusing bar while a round runs or a break waits, on every screen but the timer's own; null
- * when there is nothing to show.
- */
-@Composable
-private fun nowFocusing(focus: FocusViewModel, route: String, onOpen: (String) -> Unit): (@Composable () -> Unit)? {
-    val timer by focus.timer.collectAsStateWithLifecycle()
-    val title by focus.activeTitle.collectAsStateWithLifecycle()
-    val taskId = timer.taskId
-    if (!timer.isActive || taskId == null || showsTimerOf(route, taskId)) return null
-    return { NowFocusingBar(timer, title.orEmpty(), focus::now, focus.barActions()) { onOpen(taskId) } }
-}
-
-/** Whether [route] shows [taskId]'s timer: its own page, or the Focus tab, which shows the running one. */
-private fun showsTimerOf(route: String, taskId: String): Boolean = route == Route.focus(taskId) || route == Route.FOCUS
 
 /** Whether [route] has the + button that adds tasks: the dated views and every list. */
 private fun showsAdd(route: String): Boolean = route in Route.takesTasks || route.listShown(null) != null
@@ -393,20 +339,12 @@ private class PageInput(
     val onTab: ((String) -> Unit)?,
 )
 
-/** Acts on what a notification opened: a task's sheet, or the focus timer. */
+/** Opens the sheet of the task a reminder was tapped for. */
 @Composable
-private fun OpenedEffect(
-    opened: MainActivity.Opened?,
-    onTask: (String) -> Unit,
-    onFocus: (String) -> Unit,
-    onHandled: () -> Unit,
-) {
+private fun OpenedEffect(opened: MainActivity.Opened?, onTask: (String) -> Unit, onHandled: () -> Unit) {
     LaunchedEffect(opened) {
-        when (opened) {
-            is MainActivity.Opened.Task -> onTask(opened.id)
-            is MainActivity.Opened.Focus -> onFocus(opened.taskId)
-            null -> return@LaunchedEffect
-        }
+        if (opened == null) return@LaunchedEffect
+        onTask(opened.taskId)
         onHandled()
     }
 }
@@ -426,7 +364,7 @@ private fun AddButton(modifier: Modifier, onClick: () -> Unit) {
 }
 
 /**
- * Room under a page's last row: the [bars] below it (tabs, the now-focusing bar, the add bar), and room
+ * Room under a page's last row: the [bars] below it (tabs, the add bar), and room
  * for the + button over them while it [clearsButton], so the button never covers the last row.
  */
 internal fun pageBottom(bars: Dp, clearsButton: Boolean): Dp = if (clearsButton) bars + AddButtonClearance else bars
@@ -457,7 +395,6 @@ internal val AddButtonClearance = 88.dp
 private class Screens(
     val tasks: TasksViewModel,
     val settings: SettingsViewModel,
-    val focus: FocusViewModel,
     val ctx: RowContext,
     val upcoming: UpcomingTabState,
     val nav: Navigation,
@@ -473,20 +410,8 @@ private fun contextDate(route: String, today: LocalDate, upcoming: UpcomingTabSt
 @Composable
 private fun RouteContent(route: String, s: Screens, padding: PaddingValues) {
     val list = route.listShown(rememberInbox(s.tasks)?.id)
-    val focusTask = route.focusTaskId()
     when {
         list != null -> ListContent(s.tasks, list, s.ctx, padding)
-
-        focusTask != null -> FocusScreen(
-            s.focus,
-            focusTask,
-            padding,
-            onComplete = {
-                s.tasks.setDone(listOf(focusTask), done = true)
-                s.nav.back()
-            },
-            onGone = s.nav::back,
-        )
 
         route == Route.TODAY -> TodayContent(s.tasks, s.ctx, padding) {
             s.upcoming.list.follow(s.ctx.today.plusDays(1))
@@ -494,8 +419,6 @@ private fun RouteContent(route: String, s: Screens, padding: PaddingValues) {
         }
 
         route == Route.UPCOMING -> UpcomingTab(s.tasks, s.ctx, s.upcoming, padding)
-
-        route == Route.FOCUS -> FocusTab(s.focus, padding) { id -> s.tasks.setDone(listOf(id), done = true) }
 
         route == Route.LISTS -> ListsContent(s.tasks, padding) { s.nav.open(Route.list(it)) }
 
@@ -508,13 +431,11 @@ private fun RouteContent(route: String, s: Screens, padding: PaddingValues) {
         )
 
         route == Route.HEALTH -> HealthScreen(s.settings, padding)
-
-        route == Route.FOCUS_STATS -> FocusStatsScreen(s.focus, padding)
     }
 }
 
 /**
- * The add bar or the now-focusing bar above the tabs. While typing the tabs step aside, so the add bar
+ * The add bar above the tabs. While typing the tabs step aside, so the add bar
  * sits on the keyboard. While [picking] (a picker hides the keyboard) the bar keeps the keyboard's room,
  * so it stays still behind the picker and drops only if the keyboard doesn't come back.
  */
@@ -526,7 +447,6 @@ private fun BottomBars(
     picking: Boolean,
     inboxName: String?,
     onTab: (String) -> Unit,
-    nowFocusing: (@Composable () -> Unit)?,
     selecting: (@Composable () -> Unit)?,
     addBar: @Composable () -> Unit,
 ) {
@@ -545,32 +465,17 @@ private fun BottomBars(
         val raised = typing || held
         // While picking tasks their actions take the tabs' place, on every screen.
         val actions = selecting.takeIf { !raised }
-        val focusing = nowFocusing.takeIf { !showAdd && !raised && actions == null }
         AnimatedVisibility(
             visible = showAdd,
             enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
             exit = shrinkVertically(tween(QUICK_MS), shrinkTowards = Alignment.Bottom) + fadeOut(tween(QUICK_MS)),
         ) { addBar() }
-        focusing?.invoke()
         if (actions != null) {
             actions()
         } else if (route in Route.top && !raised) {
             TabBar(route, inboxName, onTab)
-        } else if (showAdd || focusing != null) {
+        } else if (showAdd) {
             Spacer(Modifier.navigationBarsPadding())
-        }
-    }
-}
-
-/** The timer's short words on what a tap did, in the same snackbar as undo. */
-@Composable
-private fun FocusNotices(focus: FocusViewModel, host: SnackbarHostState) {
-    val resources = LocalResources.current
-    LaunchedEffect(focus) {
-        focus.notices.collectLatest { notice ->
-            host.replaceWith(
-                Notice(resources.getString(notice.title), resources.getString(notice.detail), notice.icon),
-            )
         }
     }
 }
@@ -709,7 +614,6 @@ private fun AddBar(tasks: TasksViewModel, state: QuickAddState, route: String) {
 /**
  * [route]'s header: the large title over its subtitle (the date on Today, the open count in a list),
  * folding with [collapse]. Tabs carry search and settings; pushed pages a back arrow, a list its menu.
- * The timer has only the back arrow: the task's own title heads its page.
  */
 @Composable
 private fun TopBar(route: String, collapse: HeaderCollapse, tasks: TasksViewModel, nav: Navigation) {
@@ -718,16 +622,14 @@ private fun TopBar(route: String, collapse: HeaderCollapse, tasks: TasksViewMode
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val top = route in Route.top
-    val timer = route.focusTaskId() != null
     LargeHeader(
-        title = if (timer) "" else list?.name ?: stringResource(titleOf(route)),
+        title = list?.name ?: stringResource(titleOf(route)),
         subtitle = subtitleOf(route, tasks),
         collapse = collapse,
-        large = !timer,
         navigation = if (top) null else ({ BackButton(nav::back) }),
     ) {
         if (list != null) ListMenu(list, onRename = { renaming = true }) { deleting = true }
-        if (top) TopActions(route, nav::open)
+        if (top) TopActions(nav::open)
     }
     if (renaming && list != null) {
         RenameDialog(list.name, { lists.isNameTaken(it, list.id) }, onDismiss = { renaming = false }) {
@@ -771,13 +673,8 @@ private fun BackButton(onBack: () -> Unit) {
 
 /** The icons at the right of a tab's header: search and settings. */
 @Composable
-private fun TopActions(route: String, onOpen: (String) -> Unit) {
+private fun TopActions(onOpen: (String) -> Unit) {
     val tint = MaterialTheme.tokens.ink
-    if (route == Route.FOCUS) {
-        IconButton(onClick = { onOpen(Route.FOCUS_STATS) }) {
-            Icon(AppIcons.Stats, stringResource(R.string.stats_title), tint = tint)
-        }
-    }
     IconButton(onClick = { onOpen(Route.SEARCH) }) {
         Icon(AppIcons.Search, stringResource(R.string.search_title), tint = tint)
     }
@@ -847,8 +744,7 @@ private fun titleOf(route: String): Int = when (route) {
     Route.SEARCH -> R.string.search_title
     Route.SETTINGS -> R.string.settings_title
     Route.HEALTH -> R.string.health_title
-    Route.FOCUS_STATS -> R.string.stats_title
-    else -> R.string.focus_title
+    else -> R.string.lists_title
 }
 
 @Composable

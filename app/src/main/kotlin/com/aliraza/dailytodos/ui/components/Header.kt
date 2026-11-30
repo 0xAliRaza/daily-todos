@@ -159,8 +159,6 @@ internal fun headerFrame(row: Float, bar: Float, block: Float, offset: Float): H
  * a 32 sp [title] and an optional [subtitle] (15 sp, ink-2). With a [collapse] attached to the page's
  * scrolling, it folds into a 64 dp bar with the title at 20 sp. Opaque up to the screen's top edge, so
  * rows scrolled up pass under it.
- *
- * With [large] off it is the action row alone, the [title] (if any) in the row at 20 sp.
  */
 @Composable
 fun LargeHeader(
@@ -168,7 +166,6 @@ fun LargeHeader(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     collapse: HeaderCollapse? = null,
-    large: Boolean = true,
     navigation: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -178,28 +175,27 @@ fun LargeHeader(
         modifier.fillMaxWidth().background(tokens.background).statusBarsPadding()
             .drawBehind {
                 // A hairline fades in under the folded bar, where rows start to pass beneath it.
-                val alpha = if (large) state.fraction else 0f
+                val alpha = state.fraction
                 if (alpha > 0f) {
                     val y = size.height - HAIRLINE / 2
                     drawLine(tokens.hairline.copy(alpha = alpha), Offset(0f, y), Offset(size.width, y), HAIRLINE)
                 }
             },
     ) {
-        ActionRow(title, large, state, navigation, actions)
-        if (large) TitleBlock(title, subtitle, state)
+        ActionRow(title, state, navigation, actions)
+        TitleBlock(title, subtitle, state)
     }
 }
 
 @Composable
 private fun ActionRow(
     title: String,
-    large: Boolean,
     state: HeaderCollapse,
     navigation: (@Composable () -> Unit)?,
     actions: @Composable RowScope.() -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().foldedRow(state, large).padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().foldedRow(state).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         navigation?.invoke()
@@ -210,7 +206,7 @@ private fun ActionRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = if (navigation == null) 16.dp else 4.dp)
-                .graphicsLayer { alpha = if (large) state.frame().barTitleAlpha else 1f },
+                .graphicsLayer { alpha = state.frame().barTitleAlpha },
         )
         actions()
     }
@@ -247,10 +243,10 @@ private fun TitleBlock(title: String, subtitle: String?, state: HeaderCollapse) 
 }
 
 /** The action row at its height for the fold: 56 dp open, 64 dp folded. */
-private fun Modifier.foldedRow(state: HeaderCollapse, large: Boolean): Modifier = layout { measurable, constraints ->
+private fun Modifier.foldedRow(state: HeaderCollapse): Modifier = layout { measurable, constraints ->
     state.rowPx = HeaderRowHeight.toPx()
     state.barPx = HeaderBarHeight.toPx()
-    val height = (if (large) state.frame().row else state.rowPx).roundToInt()
+    val height = state.frame().row.roundToInt()
     val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
     layout(placeable.width, height) { placeable.place(0, 0) }
 }

@@ -3,6 +3,38 @@
 All notable changes are listed here. The format follows Keep a Changelog, and versions follow semantic
 versioning.
 
+## Unreleased
+
+Daily Todos goes back to its one job: tasks, and reminders that always fire. The focus timer is removed.
+
+### Removed
+
+- The focus timer: the Focus tab, the timer screen and its notifications, the bar showing a running round,
+  focus stats, the task's focused time and Focus button, and Settings › Focus (end signal, sounds,
+  previews and Caffeinated). Updating to this version deletes your focus history; export a backup first
+  if you want to keep it as a file.
+- The Do Not Disturb setting and its Reminder health row. Reminders follow your phone's Do Not Disturb
+  rules like any other notification.
+- Backups from earlier versions still import; their focus history, timer settings and Do Not Disturb
+  setting are skipped.
+
+### Added
+
+- A reminder turns a dark screen on for a moment, once however many arrive together. This adds the wake
+  lock and turn-screen-on permissions.
+
+### Changed
+
+- Swiping a task right reschedules it: the date view opens, with undo. Screen readers get the same
+  Reschedule action.
+- Reminders use the phone's own notification sound on the standard reminders channel.
+- Upcoming's Month view lists what was done on the picked day and when, without focus time.
+- Four tabs: Inbox, Today, Upcoming and Lists.
+
+### Fixed
+
+- Opening the app no longer flashes the default theme or an empty Today before your own.
+
 ## 0.3.0 — 2026-11-26
 
 ### Added

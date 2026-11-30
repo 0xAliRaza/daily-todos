@@ -15,6 +15,7 @@ internal object BackupUpgrade {
         var file = root
         if (file.version() == V1) file = v1ToV2(file)
         if (file.version() == V2) file = v2ToV3(file)
+        if (file.version() == V3) file = v3ToV4(file)
         return file
     }
 
@@ -44,9 +45,35 @@ internal object BackupUpgrade {
         )
     }
 
+    /**
+     * Version 4 drops the focus timer, with its settings and recorded sessions, and the Do Not Disturb
+     * override: reminders use the standard channel.
+     */
+    private fun v3ToV4(file: JsonObject): JsonObject {
+        val settings = file["settings"] as? JsonObject ?: return file
+        return JsonObject(
+            file - "focusSessions" + mapOf(
+                "version" to JsonPrimitive(V4),
+                "settings" to JsonObject(settings - DROPPED_IN_V4),
+            ),
+        )
+    }
+
+    private val DROPPED_IN_V4 = setOf(
+        "dndOverride",
+        "focusMinutes",
+        "breakMinutes",
+        "focusCustomMinutes",
+        "breakCustomMinutes",
+        "timerSignal",
+        "timerSound",
+        "keepScreenOn",
+    )
+
     private fun JsonObject.version(): Int? = get("version")?.jsonPrimitive?.intOrNull
 
     private const val V1 = 1
     private const val V2 = 2
     private const val V3 = 3
+    private const val V4 = 4
 }

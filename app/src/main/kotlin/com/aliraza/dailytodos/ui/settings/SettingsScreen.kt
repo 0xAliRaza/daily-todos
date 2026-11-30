@@ -68,13 +68,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliraza.dailytodos.BuildConfig
 import com.aliraza.dailytodos.R
 import com.aliraza.dailytodos.core.backup.BackupContent
-import com.aliraza.dailytodos.core.focus.FocusPhase
 import com.aliraza.dailytodos.core.model.Accent
 import com.aliraza.dailytodos.core.model.ClockFormat
 import com.aliraza.dailytodos.core.model.HeadsUp
 import com.aliraza.dailytodos.core.model.Settings
 import com.aliraza.dailytodos.core.model.ThemeMode
-import com.aliraza.dailytodos.core.model.TimerSignal
 import com.aliraza.dailytodos.core.model.WeekStart
 import com.aliraza.dailytodos.ui.components.AppIcons
 import com.aliraza.dailytodos.ui.components.PillChoice
@@ -82,7 +80,6 @@ import com.aliraza.dailytodos.ui.components.TimeDialog
 import com.aliraza.dailytodos.ui.components.phoneFirstDay
 import com.aliraza.dailytodos.ui.components.rowDivider
 import com.aliraza.dailytodos.ui.components.timeLabel
-import com.aliraza.dailytodos.ui.focus.signalLabel
 import com.aliraza.dailytodos.ui.theme.body
 import com.aliraza.dailytodos.ui.theme.groupLabel
 import com.aliraza.dailytodos.ui.theme.meta
@@ -104,7 +101,7 @@ private val BACKUP_DATE: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(F
 internal val GUTTER = 20.dp
 
 /**
- * Every setting in groups: reminders, reliability, focus, appearance, general and the user's data. When a
+ * Every setting in groups: reminders, reliability, appearance, general and the user's data. When a
  * reminder check fails, a banner above them all says reminders may be late and opens Reminder health.
  */
 @Composable
@@ -117,7 +114,6 @@ fun SettingsScreen(viewModel: SettingsViewModel, padding: PaddingValues, onHealt
         failing.firstOrNull()?.let { LateBanner(it, failing.size, onHealth) }
         RemindersGroup(s, viewModel)
         ReliabilityGroup(failing.size, onHealth)
-        FocusGroup(s, viewModel)
         AppearanceGroup(s, viewModel)
         GeneralGroup(s, viewModel)
         DataGroup(s, viewModel)
@@ -194,11 +190,6 @@ private fun RemindersGroup(s: Settings, viewModel: SettingsViewModel) {
                 viewModel.update { it.copy(overdueReminderTime = t) }
             }
         }
-        SwitchRow(
-            stringResource(R.string.settings_dnd),
-            stringResource(R.string.settings_dnd_hint),
-            s.dndOverride,
-        ) { on -> viewModel.update { it.copy(dndOverride = on) } }
     }
 }
 
@@ -224,48 +215,6 @@ private fun ReliabilityGroup(toFix: Int, onHealth: () -> Unit) {
                 if (isUnrestricted(context)) R.string.settings_battery_ok else R.string.health_value_restricted,
             ),
         ) { openBatterySetting(context) }
-    }
-}
-
-@Composable
-private fun FocusGroup(s: Settings, viewModel: SettingsViewModel) {
-    Group(R.string.settings_focus) {
-        ChoiceRow(
-            stringResource(R.string.settings_signal),
-            stringResource(R.string.settings_signal_hint),
-            TimerSignal.entries,
-            s.timerSignal,
-            { stringResource(signalLabel(it)) },
-        ) { v -> viewModel.update { it.copy(timerSignal = v) } }
-        SignalPreviews(viewModel)
-        SwitchRow(
-            stringResource(R.string.keep_screen_on),
-            stringResource(R.string.settings_keep_screen_on_hint),
-            s.keepScreenOn,
-        ) { on -> viewModel.update { it.copy(keepScreenOn = on) } }
-    }
-}
-
-/**
- * Plays a focus end and a break end exactly as a real one would, and under them says when the phone's
- * sound mode holds part of the signal back.
- */
-@Composable
-private fun SignalPreviews(viewModel: SettingsViewModel) {
-    val note by viewModel.signalNote.collectAsStateWithLifecycle()
-    ValueRow(stringResource(R.string.settings_play_focus_end), trailing = AppIcons.Play) {
-        viewModel.previewEnd(FocusPhase.FOCUS)
-    }
-    ValueRow(stringResource(R.string.settings_play_break_end), trailing = AppIcons.Play) {
-        viewModel.previewEnd(FocusPhase.BREAK)
-    }
-    note?.let {
-        Text(
-            stringResource(it),
-            style = MaterialTheme.typography.meta,
-            color = MaterialTheme.tokens.ink2,
-            modifier = Modifier.padding(start = GUTTER, end = GUTTER, top = 8.dp, bottom = 8.dp),
-        )
     }
 }
 
@@ -432,7 +381,7 @@ fun Messages(viewModel: SettingsViewModel) {
 @Composable
 private fun headsUpLabel(h: HeadsUp): String = when (h) {
     HeadsUp.NONE -> stringResource(R.string.settings_heads_up_none)
-    else -> stringResource(R.string.focus_minutes, h.minutes.toInt())
+    else -> stringResource(R.string.duration_minutes, h.minutes.toInt())
 }
 
 private fun themeLabel(mode: ThemeMode) = when (mode) {

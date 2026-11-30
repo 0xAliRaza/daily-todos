@@ -45,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -60,7 +59,6 @@ import com.aliraza.dailytodos.core.model.Repeat
 import com.aliraza.dailytodos.core.model.Subtask
 import com.aliraza.dailytodos.core.model.Task
 import com.aliraza.dailytodos.core.model.TaskList
-import com.aliraza.dailytodos.data.TaskFocusTotal
 import com.aliraza.dailytodos.ui.components.AppButton
 import com.aliraza.dailytodos.ui.components.AppButtons
 import com.aliraza.dailytodos.ui.components.AppIcons
@@ -74,13 +72,12 @@ import com.aliraza.dailytodos.ui.components.RoundCheck
 import com.aliraza.dailytodos.ui.components.TimeDialog
 import com.aliraza.dailytodos.ui.components.dayLabel
 import com.aliraza.dailytodos.ui.components.dueTone
+import com.aliraza.dailytodos.ui.components.durationLabel
 import com.aliraza.dailytodos.ui.components.priorityColor
 import com.aliraza.dailytodos.ui.components.repeatLabel
 import com.aliraza.dailytodos.ui.components.repeatPresets
 import com.aliraza.dailytodos.ui.components.rowDivider
 import com.aliraza.dailytodos.ui.components.timeLabel
-import com.aliraza.dailytodos.ui.focus.focusDuration
-import com.aliraza.dailytodos.ui.focus.focusTotal
 import com.aliraza.dailytodos.ui.theme.body
 import com.aliraza.dailytodos.ui.theme.button
 import com.aliraza.dailytodos.ui.theme.groupLabel
@@ -100,13 +97,7 @@ private const val SAVE_DELAY_MS = 400L
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TaskSheet(
-    viewModel: TasksViewModel,
-    taskId: String,
-    focused: TaskFocusTotal,
-    onFocus: () -> Unit,
-    onDismiss: () -> Unit,
-) {
+fun TaskSheet(viewModel: TasksViewModel, taskId: String, onDismiss: () -> Unit) {
     val task by remember(taskId) { viewModel.observeTask(taskId) }.collectAsStateWithLifecycle(null)
     val now by viewModel.now.collectAsStateWithLifecycle()
     var dating by rememberSaveable(taskId) { mutableStateOf(false) }
@@ -129,7 +120,7 @@ fun TaskSheet(
                 onBack = { dating = false },
             )
         } else {
-            TaskDetails(viewModel, current, now, focused, onFocus, onDate = { dating = true }, onDismiss)
+            TaskDetails(viewModel, current, now, onDate = { dating = true }, onDismiss)
         }
     }
 }
@@ -140,14 +131,12 @@ private fun applyDue(viewModel: TasksViewModel, task: Task, choice: DueChoice) {
     if (choice.date != task.dueDate || choice.time != task.dueTime) viewModel.setWhen(task.id, choice.date, choice.time)
 }
 
-/** The task's title, notes, properties, sub-tasks and focus, with Focus and Delete at the bottom. */
+/** The task's title, notes, properties and sub-tasks, with Delete at the bottom. */
 @Composable
 private fun TaskDetails(
     viewModel: TasksViewModel,
     task: Task,
     now: LocalDateTime,
-    focused: TaskFocusTotal,
-    onFocus: () -> Unit,
     onDate: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -167,22 +156,13 @@ private fun TaskDetails(
         )
         Properties(viewModel, task, lists, now, onDate, moveTo)
         Subtasks(viewModel, task.id, subtasks)
-        // A repeating task's focus adds up over its days, so only a one-off's is set against its plan.
-        FocusSummary(focused, task.duration?.takeIf { task.repeat == null })
-        Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            AppButton(
-                stringResource(R.string.action_focus),
-                onFocus,
-                AppButtons.primary(),
-                Modifier.weight(1f),
-                icon = AppIcons.Play,
-                enabled = task.completedAt == null,
-            )
-            AppButton(stringResource(R.string.action_delete), delete, AppButtons.danger(), icon = AppIcons.Delete)
-        }
+        AppButton(
+            stringResource(R.string.action_delete),
+            delete,
+            AppButtons.danger(),
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 24.dp),
+            icon = AppIcons.Delete,
+        )
     }
 }
 
@@ -381,7 +361,7 @@ private fun DurationRow(task: Task, set: ((Task) -> Task) -> Unit) {
             AppIcons.Hourglass,
             tokens.ink2,
             stringResource(R.string.date_duration),
-            current?.let { focusDuration(it) } ?: stringResource(R.string.duration_none),
+            current?.let { durationLabel(it) } ?: stringResource(R.string.duration_none),
             if (current != null) tokens.ink else tokens.ink2,
         ) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -392,7 +372,7 @@ private fun DurationRow(task: Task, set: ((Task) -> Task) -> Unit) {
             DropdownMenuItem(text = { Text(stringResource(R.string.duration_none)) }, onClick = { pick(null) })
             (listOfNotNull(current?.takeIf { it !in DURATION_PRESETS }) + DURATION_PRESETS).forEach { length ->
                 DropdownMenuItem(
-                    text = { Text(focusDuration(length)) },
+                    text = { Text(durationLabel(length)) },
                     trailingIcon = { if (length == current) Icon(AppIcons.Check, null) },
                     onClick = { pick(length) },
                 )
@@ -580,36 +560,5 @@ private fun NewSubtask(onAdd: (String) -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-    }
-}
-
-/** "Focused 1 h 20 min · 4 sessions", or "No focus yet", over a hairline. */
-@Composable
-private fun FocusSummary(focused: TaskFocusTotal, planned: Duration?) {
-    val tokens = MaterialTheme.tokens
-    Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(1.dp).background(tokens.hairline))
-    Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(AppIcons.Timer, null, tint = tokens.ink2, modifier = Modifier.size(18.dp))
-        Text(
-            when {
-                focused.sessions == 0 -> stringResource(R.string.sheet_focus_none)
-
-                planned != null -> stringResource(
-                    R.string.task_focus_plan_total,
-                    focusDuration(focused.focused),
-                    focusDuration(planned),
-                    pluralStringResource(R.plurals.focus_sessions, focused.sessions, focused.sessions),
-                )
-
-                else -> focusTotal(focused)
-            },
-            style = MaterialTheme.typography.button,
-            fontWeight = FontWeight.Medium,
-            color = tokens.ink2,
-        )
     }
 }
